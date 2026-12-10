@@ -190,6 +190,16 @@ Antes de realizar cualquier despliegue a producción mediante `npm run ship`, es
    npm run ship "tipo(scope): descripción clara del cambio"
    ```
 
+### Versión en cada push directo a `main`
+
+Cada push directo a `main` debe incluir un incremento de patch (`+0.0.1`) para que la versión publicada sea visible en `/actualizaciones`. Antes de crear el commit:
+
+1. Ejecuta `npm version patch --no-git-tag-version` para sincronizar la versión de `package.json` y `package-lock.json`.
+2. Actualiza `CURRENT_PLATFORM_VERSION`, el timestamp y una entrada localizada en los cuatro idiomas de `src/data/changelog.ts`.
+3. Incluye estos cambios en el mismo commit que se va a publicar. No registres el despliegue como verificado hasta que la compilación y el healthcheck hayan pasado.
+
+`npm run ship` ya incrementa la versión automáticamente; no ejecutes el incremento manual antes de usar ese comando.
+
 ## Variables de Entorno
 
 ```env

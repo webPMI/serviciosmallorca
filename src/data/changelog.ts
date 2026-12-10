@@ -55,9 +55,9 @@ export interface ReleaseLog {
   entries: ChangelogEntry[];
 }
 
-export const CURRENT_PLATFORM_VERSION = "1.1.2";
+export const CURRENT_PLATFORM_VERSION = "1.1.3";
 export const PLATFORM_RELEASE_DATE = "2026-12-10";
-export const PLATFORM_LAST_BUILD_TIMESTAMP = "2026-12-10T16:53:08+01:00";
+export const PLATFORM_LAST_BUILD_TIMESTAMP = "2026-12-10T17:05:20.770Z";
 
 /**
  * Devuelve la fecha y hora formateada de la última actualización según el idioma.
@@ -84,6 +84,62 @@ export function getFormattedBuildTimestamp(locale: "es" | "en" | "ca" | "de" = "
 }
 
 export const CHANGELOG_RELEASES: ReleaseLog[] = [
+  {
+    version: "1.1.3",
+    versionLabel: {
+      es: "v1.1.3 · Corrección del flujo de reclamación",
+      en: "v1.1.3 · Claim-flow correction",
+      ca: "v1.1.3 · Correcció del flux de reclamació",
+      de: "v1.1.3 · Korrektur des Anspruchsablaufs",
+    },
+    type: "PATCH",
+    date: "2026-12-10",
+    summary: {
+      es: "Ajuste correctivo: se mantiene la reclamación con sus requisitos de evidencia y se aíslan los cambios no relacionados, preservando los comportamientos existentes de reportes y actividad.",
+      en: "Corrective update: the claim flow retains its evidence requirements while unrelated changes are isolated and existing report and activity behavior is preserved.",
+      ca: "Ajust correctiu: es manté la reclamació amb els requisits d'evidència i s'aïllen els canvis no relacionats, preservant els comportaments existents dels informes i l'activitat.",
+      de: "Korrektur: Der Antragsablauf behält seine Nachweisanforderungen; nicht zugehörige Änderungen werden isoliert und das bestehende Melde- und Aktivitätsverhalten bleibt erhalten.",
+    },
+    highlights: {
+      es: [
+        "Se conserva el retorno al formulario después del inicio de sesión.",
+        "Los reportes y la actividad mantienen su comportamiento independiente.",
+        "Los pasos de reclamación están localizados en español, inglés, catalán y alemán.",
+      ],
+      en: [
+        "Return to the claim form after sign-in is preserved.",
+        "Reports and activity retain their independent behavior.",
+        "Claim-form steps are localized in Spanish, English, Catalan, and German.",
+      ],
+      ca: [
+        "Es conserva el retorn al formulari després d'iniciar sessió.",
+        "Els informes i l'activitat mantenen el seu comportament independent.",
+        "Els passos de reclamació estan traduïts al castellà, anglès, català i alemany.",
+      ],
+      de: [
+        "Die Rückkehr zum Antragsformular nach der Anmeldung bleibt erhalten.",
+        "Meldungen und Aktivitäten behalten ihr unabhängiges Verhalten.",
+        "Die Schritte des Antragsformulars sind auf Spanisch, Englisch, Katalanisch und Deutsch verfügbar.",
+      ],
+    },
+    entries: [
+      {
+        category: "FIX",
+        title: {
+          es: "Flujo de reclamación aislado",
+          en: "Isolated claim flow",
+          ca: "Flux de reclamació aïllat",
+          de: "Abgegrenzter Antragsablauf",
+        },
+        description: {
+          es: "Se conserva la reclamación de titularidad con evidencia y retorno tras el inicio de sesión, sin modificar los flujos existentes de reportes y actividad.",
+          en: "Business ownership claims retain evidence checks and return-after-sign-in behavior without changing existing report and activity flows.",
+          ca: "Es conserva la reclamació de titularitat amb evidència i retorn després d'iniciar sessió, sense modificar els fluxos existents d'informes i activitat.",
+          de: "Inhaberschaftsanträge behalten Nachweisprüfung und Rückkehr nach der Anmeldung bei, ohne bestehende Melde- und Aktivitätsabläufe zu verändern.",
+        },
+      },
+    ],
+  },
   {
     version: "1.1.2",
     versionLabel: {
