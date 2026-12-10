@@ -37,6 +37,24 @@ npm run dev
 | `npm run audit:honesty` | Auditoría de honestidad de datos (GR-11 / GR-12)                           |
 | `npm run audit:fake`    | Detección de teléfonos dummy y datos sintéticos por sector                 |
 
+### ⚠️ Dependencias multiplataforma (regla obligatoria)
+
+**Nunca** declarar paquetes específicos de plataforma en `dependencies` ni
+`devDependencies` de `package.json`: bindings `wasm32`/`wasi`, `win32-*`,
+`darwin-*`, `linux-*`, `freebsd-*`, etc.
+
+- Caso real (2026-12-10): `@astrojs/compiler-binding-wasm32-wasi` como
+  devDependency rompió `npm clean-install` en Cloudflare Pages con
+  `EBADPLATFORM` (el runner es Linux x64, el paquete exige `cpu: wasm32`).
+- Los bindings de plataforma deben llegar **solo como transitivos
+  `optionalDependencies`** del paquete padre (astro, esbuild, rollup…). npm
+  los instala cuando la plataforma coincide y los omite cuando no.
+- Si hace falta forzar un binding en local (p. ej. WASI en Windows), usar la
+  variable de entorno correspondiente (`NAPI_RS_FORCE_WASI` en
+  `astro.config.mjs`), nunca una dependencia directa.
+- Regresión cubierta por `tests/unit/dependencyHygiene.test.ts`: el test
+  falla en CI si alguien vuelve a declarar un paquete de plataforma.
+
 ### Testing de Canales de Contacto (General e Individual)
 
 Para auditar y validar la veracidad de números de teléfono y WhatsApp (impidiendo enlaces rotos a líneas fijas como `971` o `871`):
@@ -53,7 +71,6 @@ node --experimental-strip-types scripts/test-service-contacts.ts --slug=bar-espa
 node --experimental-strip-types scripts/test-service-contacts.ts --name="Bar Bosch"
 node --experimental-strip-types scripts/test-service-contacts.ts --id=urban-soul-tattoo
 ```
-
 
 ## Estructura de Desarrollo
 
