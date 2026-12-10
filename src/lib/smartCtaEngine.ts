@@ -3,7 +3,6 @@ import type { Locale } from "../i18n";
 export interface SmartActionCtaResult {
   label: string;
   url: string;
-  icon: string;
   isExternal: boolean;
   trackingEvent: string;
   waMessage?: string;
@@ -32,7 +31,6 @@ export function getSmartActionCta(
       return {
         label: labels[locale] || labels.es,
         url: menuUrl,
-        icon: "🍽️",
         isExternal: true,
         trackingEvent: "cta_view_menu",
       };
@@ -55,7 +53,6 @@ export function getSmartActionCta(
       return {
         label: labels[locale] || labels.es,
         url: `https://wa.me/${cleanWhatsApp}?text=${encodeURIComponent(waMsg)}`,
-        icon: "🍷",
         isExternal: true,
         trackingEvent: "cta_book_table_whatsapp",
         waMessage: waMsg,
@@ -87,7 +84,6 @@ export function getSmartActionCta(
       return {
         label: labels[locale] || labels.es,
         url: `https://wa.me/${cleanWhatsApp}?text=${encodeURIComponent(waMsg)}`,
-        icon: "✒️",
         isExternal: true,
         trackingEvent: "cta_request_quote_tattoo",
         waMessage: waMsg,
@@ -114,7 +110,6 @@ export function getSmartActionCta(
       return {
         label: labels[locale] || labels.es,
         url: `https://wa.me/${cleanWhatsApp}?text=${encodeURIComponent(waMsg)}`,
-        icon: "✨",
         isExternal: true,
         trackingEvent: "cta_book_spa_treatment",
         waMessage: waMsg,
@@ -141,7 +136,6 @@ export function getSmartActionCta(
       return {
         label: labels[locale] || labels.es,
         url: `https://wa.me/${cleanWhatsApp}?text=${encodeURIComponent(waMsg)}`,
-        icon: "⛵",
         isExternal: true,
         trackingEvent: "cta_charter_inquiry",
         waMessage: waMsg,
@@ -168,7 +162,6 @@ export function getSmartActionCta(
       return {
         label: labels[locale] || labels.es,
         url: `https://wa.me/${cleanWhatsApp}?text=${encodeURIComponent(waMsg)}`,
-        icon: "🎾",
         isExternal: true,
         trackingEvent: "cta_book_sports",
         waMessage: waMsg,
@@ -194,7 +187,6 @@ export function getSmartActionCta(
     return {
       label: labels[locale] || labels.es,
       url: `https://wa.me/${cleanWhatsApp}?text=${encodeURIComponent(waMsg)}`,
-      icon: "💬",
       isExternal: true,
       trackingEvent: "cta_contact_whatsapp_generic",
       waMessage: waMsg,
@@ -211,7 +203,6 @@ export function getSmartActionCta(
     return {
       label: labels[locale] || labels.es,
       url: website,
-      icon: "🌐",
       isExternal: true,
       trackingEvent: "cta_visit_website_generic",
     };
@@ -226,7 +217,6 @@ export function getSmartActionCta(
   return {
     label: labels[locale] || labels.es,
     url: "#",
-    icon: "📍",
     isExternal: false,
     trackingEvent: "cta_view_details",
   };

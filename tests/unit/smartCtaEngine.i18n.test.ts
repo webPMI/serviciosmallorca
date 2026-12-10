@@ -24,7 +24,6 @@ describe("getSmartActionCta · Gastronomía", () => {
     expect(cta.trackingEvent).toBe("cta_view_menu");
     expect(cta.url).toBe("https://carta.example.com");
     expect(cta.label).toBe("Ver Carta / Menú");
-    expect(cta.icon).toBe("🍽️");
   });
 
   it("sin carta reserva mesa vía WhatsApp con mensaje localizado e URL-encoded", () => {
@@ -41,7 +40,6 @@ describe("getSmartActionCta · verticales especializados", () => {
   it("tatuaje → presupuesto vía WhatsApp (✒️)", () => {
     const cta = getSmartActionCta("arte-tatuajes", "Ink Studio", "ca", "", "600999888");
     expect(cta.trackingEvent).toBe("cta_request_quote_tattoo");
-    expect(cta.icon).toBe("✒️");
     expect(cta.label).toBe("Demanar Pressupost");
   });
 
@@ -55,7 +53,6 @@ describe("getSmartActionCta · verticales especializados", () => {
   it("náutica/chárter → consulta de chárter (⛵)", () => {
     const cta = getSmartActionCta("nautica-charter", "Blue Sea", "es", "+34600123456");
     expect(cta.trackingEvent).toBe("cta_charter_inquiry");
-    expect(cta.icon).toBe("⛵");
   });
 
   it("deportes/fitness → reservar pista o sesión (🎾)", () => {
@@ -69,7 +66,6 @@ describe("getSmartActionCta · cadena de fallbacks generales", () => {
   it("vertical desconocido con WhatsApp → contacto genérico 💬", () => {
     const cta = getSmartActionCta("hogar-jardines", "Negocio Neutro", "es", "600000111");
     expect(cta.trackingEvent).toBe("cta_contact_whatsapp_generic");
-    expect(cta.icon).toBe("💬");
   });
 
   it("sin WhatsApp pero con web → visitar web oficial 🌐", () => {
@@ -83,7 +79,6 @@ describe("getSmartActionCta · cadena de fallbacks generales", () => {
     );
     expect(cta.trackingEvent).toBe("cta_visit_website_generic");
     expect(cta.url).toBe("https://legal.example.com");
-    expect(cta.icon).toBe("🌐");
   });
 
   it("sin ningún canal de contacto → ver detalles interno (#)", () => {

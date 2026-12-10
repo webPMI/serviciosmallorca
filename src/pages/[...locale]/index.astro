@@ -79,16 +79,9 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
   <main class="home-main">
     <!-- HERO SECTION -->
     <section class="hero-wrapper">
-      <!-- Decoración flotante sutil (aria-hidden, puramente visual) -->
-      <div class="hero-decor" aria-hidden="true">
-        <span class="hero-float hero-float-1">🌴</span>
-        <span class="hero-float hero-float-2">🏝️</span>
-        <span class="hero-float hero-float-3">🌊</span>
-        <span class="hero-float hero-float-4">☀️</span>
-      </div>
       <div class="container hero-content">
         <div class="hero-badge badge badge-primary fade-in">
-          🌴 {translations["home.badge"] || "Guía Oficial de Mallorca"}
+          {translations["home.badge"] || "Guía Oficial de Mallorca"}
         </div>
 
         <h1 class="hero-title fade-in">
@@ -102,7 +95,6 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
         <!-- Search Bar -->
         <form action={`${prefix}servicios`} method="GET" class="hero-search-box fade-in">
           <div class="search-input-wrap">
-            <span class="search-icon" aria-hidden="true">🔍</span>
             <input
               type="text"
               name="q"
@@ -121,12 +113,12 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
           <span class="trending-badge">
             {
               locale === "en"
-                ? "⚡ Trending:"
+                ? "Trending:"
                 : locale === "de"
-                  ? "⚡ Beliebt:"
+                  ? "Beliebt:"
                   : locale === "ca"
-                    ? "⚡ Populars:"
-                    : "⚡ Populares:"
+                    ? "Populars:"
+                    : "Populares:"
             }
           </span>
           <div class="trending-links">
@@ -215,12 +207,10 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
               <div class="quick-chips-scroll">
                 {activeCategories.slice(0, 8).map((cat) => (
                   <a href={`${prefix}servicios?categoria=${cat.id}`} class="quick-chip">
-                    <span class="chip-icon">{cat.icon}</span>
                     <span class="chip-label">{cat.name[locale]}</span>
                   </a>
                 ))}
                 <a href={`${prefix}servicios`} class="quick-chip chip-all">
-                  <span>✨</span>
                   <span>
                     {locale === "en"
                       ? "View all"
@@ -287,13 +277,15 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
                   href={`${prefix}servicios?categoria=${cat.id}`}
                   class:list={["cat-pill-card", "hover-lift", { "cat-pill-overflow is-collapsed": isOverflow }]}
                 >
-                  <div class="cat-pill-icon">{cat.icon}</div>
                   <div class="cat-pill-text">
                     <span class="cat-pill-name">{cat.name[locale]}</span>
                     <span class="cat-pill-count">
                       {count} {count === 1 ? "sitio" : "sitios"}
                     </span>
                   </div>
+                  <span class="cat-pill-arrow" aria-hidden="true">
+                    →
+                  </span>
                 </a>
               );
             })}
@@ -328,7 +320,7 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
       <div class="container">
         <div class="section-header-flex">
           <div>
-            <div class="section-badge badge badge-secondary">⭐ Selección Exclusiva</div>
+            <div class="section-badge badge badge-secondary">Selección Exclusiva</div>
             <h2 class="section-title">{translations["home.featured.title"] || "Servicios Destacados"}</h2>
             <p class="section-subtitle">
               {
@@ -369,7 +361,7 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
     <section class="container section hubs-bento-section">
       <div class="section-header-compact">
         <div>
-          <span class="badge-hub">{translations["home.hubs.badge"] || "⚡ Experiencias & Ecosistema"}</span>
+          <span class="badge-hub">{translations["home.hubs.badge"] || "Experiencias & Ecosistema"}</span>
           <h2 class="section-title">{translations["home.hubs.title"] || "Hubs Especializados de Mallorca"}</h2>
           <p class="section-subtitle">
             {translations["home.hubs.subtitle"] || "Descubre guías interactivas, rutas y memoria histórica"}
@@ -380,7 +372,6 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
       <div class="hubs-bento-grid">
         <a href={`${prefix}deporte`} class="hub-bento-card sports-card hover-lift">
           <div class="hub-bento-header">
-            <span class="hub-bento-icon">🏃‍♂️</span>
             <span class="hub-bento-badge">{translations["home.hubs.sports.tag"] || "Deporte & Fitness"}</span>
           </div>
           <div class="hub-bento-content">
@@ -397,7 +388,6 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
 
         <a href={`${prefix}tours`} class="hub-bento-card tours-card hover-lift">
           <div class="hub-bento-header">
-            <span class="hub-bento-icon">🗺️</span>
             <span class="hub-bento-badge">{translations["home.hubs.tours.tag"] || "Rutas Autoguiadas"}</span>
           </div>
           <div class="hub-bento-content">
@@ -414,7 +404,6 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
 
         <a href={`${prefix}memoria-historica`} class="hub-bento-card history-card hover-lift">
           <div class="hub-bento-header">
-            <span class="hub-bento-icon">🏛️</span>
             <span class="hub-bento-badge">{translations["home.hubs.history.tag"] || "Patrimonio"}</span>
           </div>
           <div class="hub-bento-content">
@@ -431,7 +420,6 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
 
         <a href={`${prefix}comunidad`} class="hub-bento-card community-card hover-lift">
           <div class="hub-bento-header">
-            <span class="hub-bento-icon">💬</span>
             <span class="hub-bento-badge">{translations["home.hubs.community.tag"] || "Comunidad"}</span>
           </div>
           <div class="hub-bento-content">
@@ -489,7 +477,6 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
     <section class="container section trust-seals-section">
       <div class="trust-seals-bar card-glass">
         <div class="trust-seal-item">
-          <div class="trust-seal-icon">🛡️</div>
           <div class="trust-seal-info">
             <h4>Auditoría 100% Humana</h4>
             <p>Teléfonos (+34), CIF y presencia física comprobada.</p>
@@ -497,7 +484,6 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
         </div>
         <div class="trust-seal-divider" aria-hidden="true"></div>
         <div class="trust-seal-item">
-          <div class="trust-seal-icon">📍</div>
           <div class="trust-seal-info">
             <h4>Fidelidad Cartográfica</h4>
             <p>Geolocalización precisa con Google, Apple y Bing Maps.</p>
@@ -505,7 +491,6 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
         </div>
         <div class="trust-seal-divider" aria-hidden="true"></div>
         <div class="trust-seal-item">
-          <div class="trust-seal-icon">🤝</div>
           <div class="trust-seal-info">
             <h4>Contacto Directo</h4>
             <p>WhatsApp y llamadas sin comisiones ni intermediarios.</p>
@@ -942,8 +927,8 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
   /* COMPACT CATEGORIES DASHBOARD */
   .categories-compact-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-    gap: 0.75rem;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 0.85rem;
   }
 
   .cat-pill-overflow.is-collapsed {
@@ -991,12 +976,14 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
   .cat-pill-card {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.75rem 1rem;
+    padding: 0.9rem 1.1rem;
     background: var(--color-surface);
     border: 1px solid var(--color-surface-border);
     border-radius: var(--border-radius-md);
     text-decoration: none;
+    min-width: 0;
     transition: all var(--transition-fast);
   }
 
@@ -1007,32 +994,40 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
     box-shadow: var(--shadow-sm);
   }
 
-  .cat-pill-icon {
-    font-size: 1.8rem;
-    line-height: 1;
-    flex-shrink: 0;
-  }
-
   .cat-pill-text {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 0.25rem;
     min-width: 0;
+    flex: 1;
   }
 
   .cat-pill-name {
     font-size: var(--font-size-sm);
     font-weight: 700;
     color: var(--color-text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 1.3;
+    word-break: break-word;
   }
 
   .cat-pill-count {
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     color: var(--color-text-muted);
-    font-weight: 500;
+    font-weight: 600;
+  }
+
+  .cat-pill-arrow {
+    font-size: 0.95rem;
+    color: var(--color-text-muted);
+    flex-shrink: 0;
+    transition:
+      transform var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .cat-pill-card:hover .cat-pill-arrow {
+    color: var(--color-primary);
+    transform: translateX(3px);
   }
 
   /* SWIPEABLE SERVICES TRACK ON MOBILE */
@@ -1252,27 +1247,29 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
       scroll-snap-align: start;
     }
 
-    /* Grid 2x2 for categories and hubs on mobile */
-    .categories-compact-grid {
-      grid-template-columns: repeat(2, 1fr);
+    /* Categories responsive grid on tablet/mobile */
+    .section-header-compact {
+      flex-direction: column;
+      align-items: flex-start;
       gap: 0.5rem;
+    }
+
+    .categories-compact-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.6rem;
     }
 
     .cat-pill-card {
-      padding: 0.6rem 0.75rem;
+      padding: 0.75rem 0.9rem;
       gap: 0.5rem;
     }
 
-    .cat-pill-icon {
-      font-size: 1.4rem;
-    }
-
     .cat-pill-name {
-      font-size: 0.8rem;
+      font-size: 0.85rem;
     }
 
     .cat-pill-count {
-      font-size: 0.68rem;
+      font-size: 0.72rem;
     }
 
     .hubs-bento-grid {
@@ -1319,6 +1316,17 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
 
     .trust-seal-item {
       width: 100%;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .categories-compact-grid {
+      grid-template-columns: 1fr;
+      gap: 0.5rem;
+    }
+
+    .cat-pill-card {
+      padding: 0.8rem 1rem;
     }
   }
 </style>

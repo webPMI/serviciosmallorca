@@ -53,7 +53,7 @@ const isExploreChildActive =
   <div class="container navbar-container">
     <!-- Brand Logo / Title -->
     <a href={homeUrl} class="navbar-brand" aria-label={translations["nav.aria.publicBrand"] || "Servicios Mallorca"}>
-      <span class="brand-badge badge badge-primary">🌴 Mallorca</span>
+      <span class="brand-badge badge badge-primary">Mallorca</span>
       <span class="brand-title">Servicios Mallorca</span>
     </a>
 
@@ -73,7 +73,7 @@ const isExploreChildActive =
     <div id="public-navbar-menu" class="navbar-menu">
       <nav class="navbar-links" aria-label={translations["nav.aria.publicNav"] || "Navegación pública"}>
         <!-- ── SECCIÓN 1: EXPLORAR MALLORCA ── -->
-        <span class="nav-section-title">🧭 {translations["nav.section.explore"] || "Explorar Mallorca"}</span>
+        <span class="nav-section-title">{translations["nav.section.explore"] || "Explorar Mallorca"}</span>
 
         <a
           href={homeUrl}
@@ -87,21 +87,21 @@ const isExploreChildActive =
           class:list={["nav-link", "nav-desktop-link", { active: isServicesActive }]}
           aria-current={isServicesActive ? "page" : undefined}
         >
-          🌴 {translations["nav.services"] || "Servicios"}
+          {translations["nav.services"] || "Servicios"}
         </a>
         <a
           href={`${homeUrl}deporte`}
           class:list={["nav-link", "nav-desktop-link", { active: isSportsActive }]}
           aria-current={isSportsActive ? "page" : undefined}
         >
-          🏃 {translations["nav.sports"] || "Deporte"}
+          {translations["nav.sports"] || "Deporte"}
         </a>
         <a
           href={`${homeUrl}asistente`}
           class:list={["nav-link", "nav-desktop-link", { active: isAssistantActive }]}
           aria-current={isAssistantActive ? "page" : undefined}
         >
-          🤖 {translations["nav.assistant"] || "Asistente"}
+          {translations["nav.assistant"] || "Asistente"}
         </a>
         <a
           href={`${homeUrl}favoritos`}
@@ -109,7 +109,6 @@ const isExploreChildActive =
           aria-current={isFavoritesActive ? "page" : undefined}
           title={translations["nav.favorites"] || "Favoritos"}
         >
-          <span class="fav-icon-heart" aria-hidden="true">❤️</span>
           <span class="fav-link-label">{translations["nav.favorites"] || "Favoritos"}</span>
           <span id="nav-fav-badge" class="nav-fav-counter-badge" style="display: none;">0</span>
         </a>
@@ -118,24 +117,20 @@ const isExploreChildActive =
         <div class="nav-explore-dropdown nav-desktop-link">
           <details class="explore-details" id="explore-dropdown-details">
             <summary class="explore-summary" aria-label={translations["nav.section.explore"] || "Explorar"}>
-              <span>🧭 {translations["nav.section.explore"] || "Explorar"}</span>
+              <span>{translations["nav.section.explore"] || "Explorar"}</span>
               <span class="explore-arrow" aria-hidden="true">▾</span>
             </summary>
             <div class="explore-menu" role="menu">
               <a href={`${homeUrl}tours`} class="explore-item" role="menuitem">
-                <span class="explore-icon">🗺️</span>
                 <span>{translations["nav.tours"] || "Rutas & Experiencias"}</span>
               </a>
               <a href={`${homeUrl}memoria-historica`} class="explore-item" role="menuitem">
-                <span class="explore-icon">🏛️</span>
                 <span>{translations["nav.history"] || "Memoria Histórica"}</span>
               </a>
               <a href={`${homeUrl}estadisticas`} class="explore-item" role="menuitem">
-                <span class="explore-icon">📊</span>
                 <span>{translations["nav.stats"] || "Estadísticas Oficiales"}</span>
               </a>
               <a href={`${homeUrl}estadisticas/comparativas`} class="explore-item" role="menuitem">
-                <span class="explore-icon">📈</span>
                 <span
                   >{
                     localeTyped === "ca"
@@ -149,11 +144,9 @@ const isExploreChildActive =
                 >
               </a>
               <a href={`${homeUrl}guias`} class="explore-item" role="menuitem">
-                <span class="explore-icon">📋</span>
                 <span>{translations["nav.guides"] || "Trámites & Guías"}</span>
               </a>
               <a href={`${homeUrl}normativa`} class="explore-item" role="menuitem">
-                <span class="explore-icon">⚖️</span>
                 <span
                   >{
                     localeTyped === "ca"
@@ -167,15 +160,12 @@ const isExploreChildActive =
                 >
               </a>
               <a href={`${homeUrl}blog`} class="explore-item" role="menuitem">
-                <span class="explore-icon">📰</span>
                 <span>{translations["nav.blog"] || "Blog & Artículos"}</span>
               </a>
               <a href={`${homeUrl}actualizaciones`} class="explore-item" role="menuitem">
-                <span class="explore-icon">🚀</span>
                 <span>{translations["nav.changelog"] || "Actualizaciones & Versiones"}</span>
               </a>
               <a href={`${homeUrl}sobre-nosotros`} class="explore-item" role="menuitem">
-                <span class="explore-icon">🌿</span>
                 <span>{translations["nav.about"] || "Sobre Nosotros"}</span>
               </a>
             </div>
@@ -184,7 +174,7 @@ const isExploreChildActive =
         <!-- Mobile Collapsible "Explorar" Accordion -->
         <details class="drawer-explore-accordion nav-drawer-only" open={isExploreChildActive}>
           <summary class="drawer-explore-summary">
-            <span>🧭 {translations["nav.section.explore"] || "Más Guías y Exploración"}</span>
+            <span>{translations["nav.section.explore"] || "Más Guías y Exploración"}</span>
             <span class="drawer-explore-arrow" aria-hidden="true">▾</span>
           </summary>
           <div class="drawer-explore-content">
@@ -193,31 +183,28 @@ const isExploreChildActive =
               class:list={["drawer-sublink", { active: isToursActive }]}
               aria-current={isToursActive ? "page" : undefined}
             >
-              🗺️ {translations["nav.tours"] || "Rutas & Experiencias"}
+              {translations["nav.tours"] || "Rutas & Experiencias"}
             </a>
             <a
               href={`${homeUrl}memoria-historica`}
               class:list={["drawer-sublink", { active: isHistoryActive }]}
               aria-current={isHistoryActive ? "page" : undefined}
             >
-              🏛️ {translations["nav.history"] || "Memoria Histórica"}
+              {translations["nav.history"] || "Memoria Histórica"}
             </a>
             <a
               href={`${homeUrl}estadisticas`}
-              class:list={[
-                "drawer-sublink",
-                { active: isStatsActive && !currentPath.includes("/comparativas") },
-              ]}
+              class:list={["drawer-sublink", { active: isStatsActive && !currentPath.includes("/comparativas") }]}
               aria-current={isStatsActive && !currentPath.includes("/comparativas") ? "page" : undefined}
             >
-              📊 {translations["nav.stats"] || "Estadísticas"}
+              {translations["nav.stats"] || "Estadísticas"}
             </a>
             <a
               href={`${homeUrl}estadisticas/comparativas`}
               class:list={["drawer-sublink", { active: currentPath.includes("/estadisticas/comparativas") }]}
               aria-current={currentPath.includes("/estadisticas/comparativas") ? "page" : undefined}
             >
-              📈 {
+              {
                 localeTyped === "ca"
                   ? "Comparatives 20 Anys"
                   : localeTyped === "en"
@@ -232,14 +219,14 @@ const isExploreChildActive =
               class:list={["drawer-sublink", { active: isGuidesActive }]}
               aria-current={isGuidesActive ? "page" : undefined}
             >
-              📋 {translations["nav.guides"] || "Trámites & Guías"}
+              {translations["nav.guides"] || "Trámites & Guías"}
             </a>
             <a
               href={`${homeUrl}normativa`}
               class:list={["drawer-sublink", { active: isNormativaActive }]}
               aria-current={isNormativaActive ? "page" : undefined}
             >
-              ⚖️ {
+              {
                 localeTyped === "ca"
                   ? "Normativa & BOIB"
                   : localeTyped === "en"
@@ -254,59 +241,59 @@ const isExploreChildActive =
               class:list={["drawer-sublink", { active: isBlogActive }]}
               aria-current={isBlogActive ? "page" : undefined}
             >
-              📰 {translations["nav.blog"] || "Blog & Guías"}
+              {translations["nav.blog"] || "Blog & Guías"}
             </a>
             <a
               href={`${homeUrl}actualizaciones`}
               class:list={["drawer-sublink", { active: currentPath.includes("/actualizaciones") }]}
               aria-current={currentPath.includes("/actualizaciones") ? "page" : undefined}
             >
-              🚀 {translations["nav.changelog"] || "Actualizaciones & Versiones"}
+              {translations["nav.changelog"] || "Actualizaciones & Versiones"}
             </a>
             <a
               href={`${homeUrl}sobre-nosotros`}
               class:list={["drawer-sublink", { active: isAboutActive }]}
               aria-current={isAboutActive ? "page" : undefined}
             >
-              🌿 {translations["nav.about"] || "Sobre Nosotros"}
+              {translations["nav.about"] || "Sobre Nosotros"}
             </a>
           </div>
         </details>
 
         <!-- ── SECCIÓN 2: COMUNIDAD & ÉLITE ── -->
-        <span class="nav-section-title">🌟 {translations["nav.section.community"] || "Comunidad & Reconocimiento"}</span>
+        <span class="nav-section-title">{translations["nav.section.community"] || "Comunidad & Reconocimiento"}</span>
 
         <a
           href={`${homeUrl}cuadro-de-honor`}
           class:list={["nav-link", "nav-desktop-link", { active: isHonorActive }]}
           aria-current={isHonorActive ? "page" : undefined}
         >
-          👑 {translations["nav.honor"] || "Cuadro de Honor"}
+          {translations["nav.honor"] || "Cuadro de Honor"}
         </a>
         <a
           href={`${homeUrl}comunidad`}
           class:list={["nav-link", "nav-desktop-link", { active: isCommunityActive }]}
           aria-current={isCommunityActive ? "page" : undefined}
         >
-          💬 {translations["nav.community"] || "Comunidad"}
+          {translations["nav.community"] || "Comunidad"}
         </a>
 
         <!-- ── SECCIÓN 3: EMPRESAS ── -->
-        <span class="nav-section-title">💼 {translations["nav.section.business"] || "Empresas & Profesionales"}</span>
+        <span class="nav-section-title">{translations["nav.section.business"] || "Empresas & Profesionales"}</span>
 
         <a
           href={`${homeUrl}unete`}
           class:list={["nav-link", "nav-highlight-link", { active: isJoinActive }]}
           aria-current={isJoinActive ? "page" : undefined}
         >
-          🚀 {translations["nav.join"] || "Para Empresas"}
+          {translations["nav.join"] || "Para Empresas"}
         </a>
       </nav>
 
       <!-- ── SECCIÓN 4: ACCIONES & PREFERENCIAS ── -->
       <div class="navbar-actions">
         <span class="nav-section-title drawer-prefs-title"
-          >⚙️ {translations["nav.section.preferences"] || "Preferencias & Acceso"}</span
+          >{translations["nav.section.preferences"] || "Preferencias & Acceso"}</span
         >
 
         <LanguageSwitcher

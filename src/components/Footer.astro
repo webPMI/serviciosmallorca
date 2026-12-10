@@ -19,7 +19,7 @@ const currentPath = Astro.url.pathname;
       <!-- Brand column -->
       <div class="footer-col brand-col">
         <div class="footer-brand">
-          <span class="footer-logo">🌴 Servicios Mallorca</span>
+          <span class="footer-logo">Servicios Mallorca</span>
         </div>
         <p class="footer-tagline">{translations["footer.tagline"]}</p>
       </div>
@@ -32,16 +32,16 @@ const currentPath = Astro.url.pathname;
             {translations["nav.services"] || "Directorio"}
           </a>
           <a href={`${getLangPrefix(currentLocale)}comunidad`} class="footer-link">
-            💬 {translations["nav.community"] || "Comunidad & Foro"}
+            {translations["nav.community"] || "Comunidad & Foro"}
           </a>
           <a href={`${getLangPrefix(currentLocale)}blog`} class="footer-link">
             {translations["nav.blog"] || "Blog & Guías"}
           </a>
           <a href={`${getLangPrefix(currentLocale)}sobre-nosotros`} class="footer-link">
-            🌿 {translations["nav.about"] || "Sobre Nosotros"}
+            {translations["nav.about"] || "Sobre Nosotros"}
           </a>
           <a href={`${getLangPrefix(currentLocale)}actualizaciones`} class="footer-link">
-            🚀 {translations["nav.changelog"] || "Actualizaciones & Versiones"} ({CURRENT_PLATFORM_VERSION})
+            {translations["nav.changelog"] || "Actualizaciones & Versiones"} ({CURRENT_PLATFORM_VERSION})
           </a>
           <a href={`${getLangPrefix(currentLocale)}terms`} class="footer-link">
             {translations["footer.terms"]}
@@ -68,19 +68,19 @@ const currentPath = Astro.url.pathname;
         </h4>
         <nav class="footer-nav">
           <a href={`${getLangPrefix(currentLocale)}deporte`} class="footer-link">
-            🏃 {translations["nav.sports"] || "Deporte & Parques"}
+            {translations["nav.sports"] || "Deporte & Parques"}
           </a>
           <a href={`${getLangPrefix(currentLocale)}tours`} class="footer-link">
-            🗺️ {translations["nav.tours"] || "Rutas & Tours"}
+            {translations["nav.tours"] || "Rutas & Tours"}
           </a>
           <a href={`${getLangPrefix(currentLocale)}memoria-historica`} class="footer-link">
-            🏛️ {translations["nav.history"] || "Memoria Histórica"}
+            {translations["nav.history"] || "Memoria Histórica"}
           </a>
           <a href={`${getLangPrefix(currentLocale)}estadisticas`} class="footer-link">
-            📊 {translations["nav.stats"] || "Estadísticas Oficiales"}
+            {translations["nav.stats"] || "Estadísticas Oficiales"}
           </a>
           <a href={`${getLangPrefix(currentLocale)}estadisticas/comparativas`} class="footer-link">
-            📈 {
+            {
               currentLocale === "ca"
                 ? "Comparatives Històriques 20 Anys"
                 : currentLocale === "en"
@@ -91,10 +91,10 @@ const currentPath = Astro.url.pathname;
             }
           </a>
           <a href={`${getLangPrefix(currentLocale)}guias`} class="footer-link">
-            📋 {translations["nav.guides"] || "Trámites & Guías"}
+            {translations["nav.guides"] || "Trámites & Guías"}
           </a>
           <a href={`${getLangPrefix(currentLocale)}normativa`} class="footer-link">
-            ⚖️ {
+            {
               currentLocale === "ca"
                 ? "Normativa & BOIB"
                 : currentLocale === "en"
@@ -105,13 +105,13 @@ const currentPath = Astro.url.pathname;
             }
           </a>
           <a href={`${getLangPrefix(currentLocale)}cuadro-de-honor`} class="footer-link">
-            👑 {translations["nav.honor"] || "Cuadro de Honor"}
+            {translations["nav.honor"] || "Cuadro de Honor"}
           </a>
           <a href={`${getLangPrefix(currentLocale)}unete`} class="footer-link">
-            🚀 {translations["nav.join"] || "Para Empresas & Tarifas"}
+            {translations["nav.join"] || "Para Empresas & Tarifas"}
           </a>
           <a href={`${getLangPrefix(currentLocale)}favoritos`} class="footer-link">
-            ❤️ {translations["nav.favorites"] || "Favoritos & Wishlist"}
+            {translations["nav.favorites"] || "Favoritos & Wishlist"}
           </a>
         </nav>
       </div>

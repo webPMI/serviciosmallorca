@@ -4,6 +4,13 @@
 
 ---
 
+## Política de iconografía
+
+- Los iconos decorativos no se usan como sustituto de texto visible.
+- Solo se mantienen símbolos funcionales cuando aportan información directa: menú de navegación móvil, desplegables y controles de idioma/tema.
+- La navegación pública, las tarjetas de negocio y el pie de página priorizan texto legible y jerarquía tipográfica.
+- Los emojis no forman parte de la interfaz principal ni de los indicadores de estado.
+
 ## 1. Sistema de Temas (Mediterranean Palette)
 
 El proyecto prioriza por defecto la paleta **Mediterránea Dorada (Golden)** y soporta 4 temas mediante el atributo `data-theme` en `<html>`:
