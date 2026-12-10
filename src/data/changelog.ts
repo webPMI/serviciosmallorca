@@ -55,9 +55,9 @@ export interface ReleaseLog {
   entries: ChangelogEntry[];
 }
 
-export const CURRENT_PLATFORM_VERSION = "1.0.16";
+export const CURRENT_PLATFORM_VERSION = "1.1.1";
 export const PLATFORM_RELEASE_DATE = "2026-12-10";
-export const PLATFORM_LAST_BUILD_TIMESTAMP = "2026-12-10T15:13:56+01:00";
+export const PLATFORM_LAST_BUILD_TIMESTAMP = "2026-12-10T15:53:36+01:00";
 
 /**
  * Devuelve la fecha y hora formateada de la última actualización según el idioma.
@@ -85,26 +85,34 @@ export function getFormattedBuildTimestamp(locale: "es" | "en" | "ca" | "de" = "
 
 export const CHANGELOG_RELEASES: ReleaseLog[] = [
   {
-    version: "1.0.16",
+    version: "1.1.1",
     versionLabel: {
-      es: "v1.0.16 · Diseño premium mediterráneo",
-      en: "v1.0.16 · Premium Mediterranean design",
-      ca: "v1.0.16 · Disseny mediterrani premium",
-      de: "v1.0.16 · Mediterranes Premium-Design",
+      es: "v1.1.1 · Diseño mediterráneo y autenticación resiliente",
+      en: "v1.1.1 · Mediterranean design and resilient authentication",
+      ca: "v1.1.1 · Disseny mediterrani i autenticació resilient",
+      de: "v1.1.1 · Mediterranes Design und robuste Authentifizierung",
     },
     type: "MINOR",
     date: "2026-12-10",
     summary: {
-      es: "Modernización transversal del sistema visual: tokens semánticos premium, superficies elevadas, hero mediterráneo adaptable y selector de temas localizado.",
-      en: "Cross-platform visual refresh: premium semantic tokens, elevated surfaces, an adaptive Mediterranean hero and localized theme selector.",
-      ca: "Renovació transversal del sistema visual: tokens semàntics premium, superfícies elevades, hero mediterrani adaptable i selector de temes localitzat.",
-      de: "Umfassende visuelle Modernisierung: Premium-Semantik-Tokens, erhöhte Oberflächen, adaptiver mediterraner Hero-Bereich und lokalisierter Designwähler.",
+      es: "Modernización visual mediterránea premium y manejo seguro de la ausencia de configuración de autenticación en el build.",
+      en: "Premium Mediterranean visual refresh and safe handling of missing build-time authentication configuration.",
+      ca: "Renovació visual mediterrània premium i gestió segura de la manca de configuració d'autenticació al build.",
+      de: "Mediterrane Premium-Visualisierung und sichere Behandlung fehlender Authentifizierungskonfiguration im Build.",
     },
     highlights: {
-      es: ["Temas coherentes", "Tarjetas premium", "Hero responsive"],
-      en: ["Coherent themes", "Premium cards", "Responsive hero"],
-      ca: ["Temes coherents", "Targetes premium", "Hero responsiu"],
-      de: ["Kohärente Themes", "Premium-Karten", "Responsiver Hero"],
+      es: [
+        "Temas y superficies coherentes",
+        "Hero y tarjetas responsive",
+        "Sesión segura como visitante si falta Firebase",
+      ],
+      en: [
+        "Coherent themes and surfaces",
+        "Responsive hero and cards",
+        "Safe guest state when Firebase is unavailable",
+      ],
+      ca: ["Temes i superfícies coherents", "Hero i targetes responsius", "Estat de visitant segur si manca Firebase"],
+      de: ["Kohärente Themes und Oberflächen", "Responsiver Hero und Karten", "Sicherer Gaststatus ohne Firebase"],
     },
     entries: [
       {
@@ -120,6 +128,21 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
           en: "Surfaces, accents, radii and shadows are unified into CSS variables with improved contrast and responsive adaptation.",
           ca: "Superfícies, accents, radis i ombres s'unifiquen en variables CSS amb millor contrast i adaptació responsiva.",
           de: "Oberflächen, Akzente, Radien und Schatten werden als CSS-Variablen mit verbessertem Kontrast und responsiver Anpassung vereinheitlicht.",
+        },
+      },
+      {
+        category: "FIX",
+        title: {
+          es: "Autenticación segura cuando falta configuración en el build",
+          en: "Safe authentication when build configuration is missing",
+          ca: "Autenticació segura quan manca configuració al build",
+          de: "Sichere Authentifizierung bei fehlender Build-Konfiguration",
+        },
+        description: {
+          es: "El almacén global mantiene una sesión de visitante sin registrar listeners cuando Firebase no está configurado; los formularios no llaman al proveedor y muestran un mensaje localizado. El build de producción requiere las variables PUBLIC_FIREBASE_* en su entorno de compilación.",
+          en: "The global store remains a guest session and skips Firebase listeners when Firebase is not configured; forms do not call the provider and show a localized message. Production builds require PUBLIC_FIREBASE_* variables in their build environment.",
+          ca: "El magatzem global manté una sessió de visitant i no registra listeners quan Firebase no està configurat; els formularis no criden el proveïdor i mostren un missatge localitzat. Els builds de producció requereixen les variables PUBLIC_FIREBASE_* a l'entorn de compilació.",
+          de: "Der globale Store bleibt ohne Firebase-Konfiguration im Gastmodus und registriert keine Listener; Formulare rufen den Anbieter nicht auf und zeigen eine lokalisierte Meldung. Produktions-Builds benötigen PUBLIC_FIREBASE_*-Variablen in ihrer Build-Umgebung.",
         },
       },
     ],

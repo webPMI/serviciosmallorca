@@ -27,6 +27,8 @@ const { translations, registerUrl } = Astro.props;
       data-error-invalid-credential={translations["auth.errors.invalidCredential"]}
       data-error-too-many={translations["auth.errors.tooManyRequests"]}
       data-error-login={translations["auth.errors.loginError"]}
+      data-error-auth-unavailable={translations["auth.errors.unavailable"]}
+      data-error-google-sign-in={translations["auth.errors.googleSignIn"]}
     >
       <div class="form-group">
         <label for="email" class="form-label">{translations["auth.login.email"]}</label>
@@ -120,7 +122,7 @@ const { translations, registerUrl } = Astro.props;
 
 <script>
   import { signInWithPopup, signInWithEmailAndPassword } from "firebase/auth";
-  import { auth, googleProvider, db } from "../lib/firebase";
+  import { auth, googleProvider, db, isFirebaseAuthConfigured } from "../lib/firebase";
   import { createUserProfile, getUserProfile } from "../lib/userProfile";
 
   const form = document.getElementById("login-form") as HTMLFormElement | null;
@@ -132,6 +134,12 @@ const { translations, registerUrl } = Astro.props;
   const googleBtn = document.getElementById("google-login-btn");
   const togglePasswordBtn = document.getElementById("toggle-password");
   const submitBtn = document.getElementById("submit-btn") as HTMLButtonElement | null;
+
+  function showAuthUnavailable(): void {
+    if (!generalError) return;
+    generalError.textContent = form?.dataset.errorAuthUnavailable || form?.dataset.errorLogin || "";
+    generalError.style.display = "block";
+  }
 
   // Toggle Show/Hide Password
   if (togglePasswordBtn && passwordInput) {
@@ -146,6 +154,11 @@ const { translations, registerUrl } = Astro.props;
   if (form && emailInput && passwordInput && emailError && passwordError) {
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
+
+      if (!isFirebaseAuthConfigured) {
+        showAuthUnavailable();
+        return;
+      }
 
       emailError.textContent = "";
       passwordError.textContent = "";
@@ -213,6 +226,11 @@ const { translations, registerUrl } = Astro.props;
   // Google Sign-In (creates Firestore profile for new users)
   if (googleBtn) {
     googleBtn.addEventListener("click", async () => {
+      if (!isFirebaseAuthConfigured) {
+        showAuthUnavailable();
+        return;
+      }
+
       try {
         const result = await signInWithPopup(auth, googleProvider);
         const user = result.user;
@@ -240,12 +258,7 @@ const { translations, registerUrl } = Astro.props;
       } catch (error: any) {
         console.error("Error en autenticación con Google:", error);
         if (generalError) {
-          if (error.code === "auth/unauthorized-domain") {
-            generalError.textContent =
-              "Dominio no autorizado en Firebase para Google Sign-In. Por favor agrega 'serviciosmallorca.com' en Firebase Console -> Authentication -> Settings -> Dominios autorizados.";
-          } else {
-            generalError.textContent = `Error con Google Auth: ${error.message || error}`;
-          }
+          generalError.textContent = form?.dataset.errorGoogleSignIn || form?.dataset.errorLogin || "";
           generalError.style.display = "block";
         }
       }

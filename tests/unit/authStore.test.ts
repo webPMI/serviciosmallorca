@@ -15,7 +15,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const fakes = vi.hoisted(() => ({
   onAuthStateChanged: vi.fn(),
   signOut: vi.fn(async () => {}),
-  getFirestore: vi.fn(() => ({ kind: "firestore" })),
+  isFirebaseConfigured: true as boolean,
+  db: { kind: "firestore" },
   doc: vi.fn((_db: unknown, name: string, id: string) => ({ name, id })),
   getDoc: vi.fn(),
 }));
@@ -26,12 +27,17 @@ vi.mock("firebase/auth", () => ({
 }));
 
 vi.mock("firebase/firestore", () => ({
-  getFirestore: fakes.getFirestore,
   doc: fakes.doc,
   getDoc: fakes.getDoc,
 }));
 
-vi.mock("../../src/lib/firebase", () => ({ auth: { appName: "test-app" } }));
+vi.mock("../../src/lib/firebase", () => ({
+  auth: { appName: "test-app" },
+  db: fakes.db,
+  get isFirebaseConfigured() {
+    return fakes.isFirebaseConfigured;
+  },
+}));
 
 type Handler = (user: unknown) => Promise<void>;
 
@@ -55,6 +61,7 @@ function lastRegisteredHandler(): Handler {
 }
 
 beforeEach(() => {
+  fakes.isFirebaseConfigured = true;
   fakes.onAuthStateChanged.mockReset();
   fakes.signOut.mockClear();
   fakes.getDoc.mockReset();
@@ -64,6 +71,14 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("authStore · resolución de rol", () => {
+  it("starts as a guest without Firebase configuration and skips auth listeners", async () => {
+    fakes.isFirebaseConfigured = false;
+    const store = await freshStore();
+
+    expect(store.getState()).toEqual({ user: null, role: "guest", loading: false });
+    expect(fakes.onAuthStateChanged).not.toHaveBeenCalled();
+  });
+
   it("estado inicial: loading=true y rol guest hasta el primer evento de auth", async () => {
     const store = await freshStore();
     expect(store.getState()).toEqual({ user: null, role: "guest", loading: true });
@@ -139,5 +154,13 @@ describe("authStore · suscripciones y logout", () => {
     const store = await freshStore();
     await store.logout();
     expect(fakes.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("logout() reports unavailable Firebase configuration instead of calling signOut", async () => {
+    fakes.isFirebaseConfigured = false;
+    const store = await freshStore();
+
+    await expect(store.logout()).rejects.toThrow("Firebase is not configured");
+    expect(fakes.signOut).not.toHaveBeenCalled();
   });
 });

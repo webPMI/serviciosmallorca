@@ -2,6 +2,11 @@ import { initializeApp, getApps, getApp, type FirebaseApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider, type Auth } from "firebase/auth";
 import { getFirestore, type Firestore } from "firebase/firestore";
 import { getAnalytics, isSupported } from "firebase/analytics";
+import {
+  hasFirebaseAuthConfiguration,
+  hasFirebaseCoreConfiguration,
+  type FirebaseClientConfig,
+} from "./firebaseConfig";
 
 /**
  * Configuración Firebase — SOLO vía variables de entorno públicas (GR-13 / .clinerules).
@@ -11,7 +16,7 @@ import { getAnalytics, isSupported } from "firebase/analytics";
  * firestore.rules, dominios autorizados y (recomendado) App Check.
  */
 const env = (import.meta as any).env || {};
-const firebaseConfig = {
+const firebaseConfig: FirebaseClientConfig = {
   apiKey: env.PUBLIC_FIREBASE_API_KEY as string | undefined,
   authDomain: env.PUBLIC_FIREBASE_AUTH_DOMAIN as string | undefined,
   projectId: env.PUBLIC_FIREBASE_PROJECT_ID as string | undefined,
@@ -22,7 +27,9 @@ const firebaseConfig = {
 };
 
 /** True si la configuración mínima está presente (apiKey + projectId + appId). */
-export const isFirebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId);
+export const isFirebaseConfigured = hasFirebaseCoreConfiguration(firebaseConfig);
+
+export const isFirebaseAuthConfigured = hasFirebaseAuthConfiguration(firebaseConfig);
 
 // Initialize Firebase only when configured (evita crash en SSR/tests sin variables de entorno)
 export const app: FirebaseApp = isFirebaseConfigured

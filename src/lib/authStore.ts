@@ -1,6 +1,6 @@
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
-import { doc, getDoc, getFirestore } from "firebase/firestore";
-import { auth } from "./firebase";
+import { doc, getDoc } from "firebase/firestore";
+import { auth, db as firestoreDb, isFirebaseConfigured } from "./firebase";
 
 export type UserRole = "guest" | "user" | "manager" | "admin";
 
@@ -14,15 +14,15 @@ type AuthListener = (state: AuthState) => void;
 
 class AuthStore {
   private listeners: Set<AuthListener> = new Set();
-  private db = getFirestore();
+  private db = isFirebaseConfigured ? firestoreDb : null;
   private state: AuthState = {
     user: null,
     role: "guest",
-    loading: true,
+    loading: isFirebaseConfigured,
   };
 
   constructor() {
-    if (typeof window !== "undefined") {
+    if (typeof window !== "undefined" && isFirebaseConfigured) {
       onAuthStateChanged(auth, async (user) => {
         if (!user) {
           this.state = { user: null, role: "guest", loading: false };
@@ -38,11 +38,13 @@ class AuthStore {
           if (tokenResult.claims.role) {
             role = tokenResult.claims.role as UserRole;
           } else {
-            const userDoc = await getDoc(doc(this.db, "users", user.uid));
-            const exists = typeof userDoc.exists === "function" ? userDoc.exists() : Boolean(userDoc.exists);
-            const data = userDoc.data();
-            if (exists && data?.role) {
-              role = data.role as UserRole;
+            if (this.db) {
+              const userDoc = await getDoc(doc(this.db, "users", user.uid));
+              const exists = typeof userDoc.exists === "function" ? userDoc.exists() : Boolean(userDoc.exists);
+              const data = userDoc.data();
+              if (exists && data?.role) {
+                role = data.role as UserRole;
+              }
             }
           }
         } catch (e) {
@@ -72,6 +74,10 @@ class AuthStore {
   }
 
   public async logout(): Promise<void> {
+    if (!isFirebaseConfigured) {
+      throw new Error("Firebase is not configured");
+    }
+
     await signOut(auth);
   }
 

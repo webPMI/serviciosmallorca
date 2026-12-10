@@ -10,6 +10,12 @@
 | **Database**      | Cloud Firestore (`serviciosmallorca`)             | Perfiles, roles, claims B2B, altas y bajas     |
 | **Auth UI**       | `LoginForm`, `RegisterForm`, `ForgotPasswordForm` | Formularios accesibles 100% multilingües       |
 
+### Configuración en producción
+
+Las variables públicas del cliente Firebase se inyectan durante el build. En Cloudflare Workers Builds deben existir como variables de compilación `PUBLIC_FIREBASE_API_KEY`, `PUBLIC_FIREBASE_AUTH_DOMAIN`, `PUBLIC_FIREBASE_PROJECT_ID` y `PUBLIC_FIREBASE_APP_ID`. `PUBLIC_FIREBASE_STORAGE_BUCKET`, `PUBLIC_FIREBASE_MESSAGING_SENDER_ID` y `PUBLIC_FIREBASE_MEASUREMENT_ID` se usan en las funciones correspondientes.
+
+No basta con definirlas como bindings de runtime del Worker: Vite necesita leerlas al compilar el bundle del navegador. Si faltan valores requeridos, la sesión permanece como visitante, no se registran listeners de Firebase y los formularios muestran un mensaje localizado sin invocar el proveedor. Añade las variables en el entorno de build y vuelve a desplegar para habilitar el acceso. No compartas sus valores en código, commits ni mensajes.
+
 ---
 
 ## 2. Matriz de Roles y Niveles de Acceso

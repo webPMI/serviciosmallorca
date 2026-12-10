@@ -54,6 +54,11 @@ describe("🚀 Changelog & Official Release v1.0 Data Integrity (GR-03, GR-04, G
     expect(latest.highlights.de.length).toBeGreaterThan(0);
   });
 
+  it("uses a unique semantic version for each release entry", () => {
+    const versions = CHANGELOG_RELEASES.map((release) => release.version);
+    expect(new Set(versions).size).toBe(versions.length);
+  });
+
   it("validates that all changelog entries have categories and localized content", () => {
     const validCategories = ["FEATURE", "FIX", "PERFORMANCE", "TAXONOMY", "SECURITY", "DOCS"];
 
