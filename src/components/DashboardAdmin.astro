@@ -3,12 +3,16 @@ import { SERVICES } from "../data/services";
 import { CATEGORIES } from "../data/categories";
 import { MALLORCA_ZONES } from "../data/zones";
 import { auditBusinessData } from "../lib/verificationEngine";
+import { getLocaleFromUrl, getLangPrefix } from "../i18n";
 
 interface Props {
   translations: Record<string, string>;
 }
 
 const { translations } = Astro.props;
+const currentLocale = getLocaleFromUrl(Astro.url);
+const langPrefix = getLangPrefix(currentLocale);
+const servicesBaseUrl = `${langPrefix === "/" ? "" : langPrefix}/servicios`;
 
 // Etiquetas i18n que el script cliente necesita para la verificación oficial (Overlay · GR-04).
 const adminOverlayLabels = {
@@ -70,6 +74,10 @@ const withNewsCount = SERVICES.filter(
       <span>📈</span>
       <span>Analíticas y Métricas</span>
     </button>
+    <button type="button" class="admin-tab-btn" data-tab="payments">
+      <span>💳</span>
+      <span>{translations["admin.payments.tab"] || "Pagos y Contabilidad"}</span>
+    </button>
     <button type="button" class="admin-tab-btn" data-tab="services">
       <span>🏢</span>
       <span>Catálogo ({totalServices})</span>
@@ -120,6 +128,22 @@ const withNewsCount = SERVICES.filter(
     </section>
 
     <!-- Moderation Queues -->
+    <div
+      class="moderation-toolbar"
+      style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: var(--space-sm);"
+    >
+      <div class="moderation-status-filters" style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+        <button type="button" class="btn btn-primary btn-sm mod-status-filter-btn active" data-mod-filter="all">
+          📋 Todas
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm mod-status-filter-btn" data-mod-filter="pending">
+          ⏳ Solo Pendientes
+        </button>
+      </div>
+      <button type="button" id="refresh-moderation-btn" class="btn btn-secondary btn-sm">
+        🔄 Actualizar Colas de Moderación
+      </button>
+    </div>
     <div class="moderation-sections-grid">
       <!-- Etiquetas i18n para el script de verificación oficial (Overlay · GR-04) -->
       <script type="application/json" id="admin-overlay-i18n" is:inline set:html={JSON.stringify(adminOverlayLabels)} />
@@ -163,6 +187,16 @@ const withNewsCount = SERVICES.filter(
         </div>
         <div id="admin-reports-list" class="queue-list">
           <p class="text-muted empty-state">Cargando reportes...</p>
+        </div>
+      </article>
+
+      <!-- 5. FORUM REPORTS -->
+      <article class="card card-glass moderation-card">
+        <div class="card-title-row">
+          <h3>💬 Reportes del Foro de la Comunidad</h3>
+        </div>
+        <div id="admin-forum-reports-list" class="queue-list">
+          <p class="text-muted empty-state">Cargando reportes del foro...</p>
         </div>
       </article>
     </div>
@@ -239,6 +273,7 @@ const withNewsCount = SERVICES.filter(
       </div>
 
       <div
+        id="qc-services-list"
         class="qc-services-list"
         style="display: flex; flex-direction: column; gap: var(--space-md); margin-top: var(--space-md);"
       >
@@ -273,7 +308,7 @@ const withNewsCount = SERVICES.filter(
                   <div>
                     <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
                       <h4 style="margin: 0; font-size: 1.1rem;">{s.name}</h4>
-                      <span class={`badge ${score >= 85 ? "badge-success" : "badge-accent"}`}>
+                      <span class={`badge qc-score-badge ${score >= 85 ? "badge-success" : "badge-accent"}`}>
                         {score}% {score >= 85 ? "✅" : "⚠️"} {statusLabel}
                       </span>
                       <span class="badge badge-primary">{s.category}</span>
@@ -300,7 +335,7 @@ const withNewsCount = SERVICES.filter(
                     >
                       📋 Copiar Raw JSON
                     </button>
-                    <a href={`/es/servicios/${s.slug}`} target="_blank" class="btn btn-xs btn-outline-primary">
+                    <a href={`${servicesBaseUrl}/${s.slug}`} target="_blank" class="btn btn-xs btn-outline-primary">
                       👁️ Ver Ficha ↗
                     </a>
                   </div>
@@ -372,6 +407,9 @@ const withNewsCount = SERVICES.filter(
             );
           })
         }
+      </div>
+      <div id="qc-lazy-sentinel" class="lazy-sentinel" hidden>
+        <button type="button" id="qc-load-more-btn" class="btn btn-secondary btn-sm">Cargar más fichas...</button>
       </div>
     </article>
   </div>
@@ -575,6 +613,66 @@ const withNewsCount = SERVICES.filter(
   </div>
 
   <!-- ======================================================================= -->
+  <!-- TAB: PAGOS Y CONTABILIDAD HONOR -->
+  <!-- ======================================================================= -->
+  <div id="admin-tab-payments" class="admin-tab-panel" style="display: none;">
+    <section class="stats-grid" aria-label={translations["admin.payments.summary"] || "Resumen contable"}>
+      <article class="stat-card card hover-lift">
+        <div class="stat-header"><span class="stat-icon">✅</span></div>
+        <div class="stat-value" id="payment-confirmed-total">0,00 €</div>
+        <div class="stat-label">{translations["admin.payments.confirmed"] || "Confirmado"}</div>
+      </article>
+      <article class="stat-card card hover-lift">
+        <div class="stat-header"><span class="stat-icon">🧪</span></div>
+        <div class="stat-value" id="payment-sandbox-total">0,00 €</div>
+        <div class="stat-label">{translations["admin.payments.sandbox"] || "Sandbox registrado"}</div>
+      </article>
+      <article class="stat-card card hover-lift">
+        <div class="stat-header"><span class="stat-icon">🚫</span></div>
+        <div class="stat-value" id="payment-rejected-total">0,00 €</div>
+        <div class="stat-label">{translations["admin.payments.rejected"] || "Rechazado"}</div>
+      </article>
+      <article class="stat-card card hover-lift">
+        <div class="stat-header"><span class="stat-icon">🧾</span></div>
+        <div class="stat-value" id="payment-tax-total">0,00 €</div>
+        <div class="stat-label">{translations["admin.payments.tax"] || "IVA estimado (21%)"}</div>
+      </article>
+    </section>
+
+    <article class="card card-glass moderation-card">
+      <div class="card-title-row flex-between">
+        <div>
+          <h3>{translations["admin.payments.title"] || "Pagos y facturas del Cuadro de Honor"}</h3>
+          <p class="text-muted" id="payment-gateway-status">
+            {translations["admin.payments.loading"] || "Cargando estado de la pasarela..."}
+          </p>
+        </div>
+        <div class="payment-actions-bar">
+          <label for="payment-status-filter" class="sr-only">
+            {translations["admin.payments.filter"] || "Filtrar operaciones"}
+          </label>
+          <select id="payment-status-filter" class="input-field">
+            <option value="all">{translations["admin.payments.all"] || "Todas"}</option>
+            <option value="confirmed">{translations["admin.payments.confirmed"] || "Confirmadas"}</option>
+            <option value="sandbox_recorded">{translations["admin.payments.sandbox"] || "Sandbox"}</option>
+            <option value="rejected">{translations["admin.payments.rejected"] || "Rechazadas"}</option>
+          </select>
+          <button type="button" id="refresh-payments-btn" class="btn btn-secondary btn-sm">
+            🔄 {translations["admin.payments.refresh"] || "Actualizar"}
+          </button>
+          <button type="button" id="export-payments-btn" class="btn btn-primary btn-sm">
+            ⬇️ {translations["admin.payments.export"] || "Exportar CSV"}
+          </button>
+        </div>
+      </div>
+
+      <div id="admin-payments-list" class="payment-table-wrap" role="region" aria-live="polite">
+        <p class="text-muted empty-state">{translations["admin.payments.loading"] || "Cargando operaciones..."}</p>
+      </div>
+    </article>
+  </div>
+
+  <!-- ======================================================================= -->
   <!-- TAB 4: CATÁLOGO Y DIRECTORIO DE NEGOCIOS -->
   <!-- ======================================================================= -->
   <div id="admin-tab-services" class="admin-tab-panel" style="display: none;">
@@ -588,7 +686,7 @@ const withNewsCount = SERVICES.filter(
           </p>
         </div>
         <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-          <a href="/es/servicios" target="_blank" class="btn btn-primary btn-sm"> 👁️ Ver Directorio Público </a>
+          <a href={servicesBaseUrl} target="_blank" class="btn btn-primary btn-sm"> 👁️ Ver Directorio Público </a>
         </div>
       </div>
 
@@ -611,7 +709,18 @@ const withNewsCount = SERVICES.filter(
         </select>
       </div>
 
-      <div class="catalog-services-table">
+      <div
+        id="dynamic-client-businesses-section"
+        data-services-base={servicesBaseUrl}
+        style="display: none; margin-bottom: var(--space-lg); padding: var(--space-md); border-radius: var(--border-radius-md); background: color-mix(in srgb, var(--color-primary) 5%, var(--color-bg)); border: 1px solid color-mix(in srgb, var(--color-primary) 25%, var(--color-surface-border));"
+      >
+        <h4 style="margin: 0 0 0.65rem 0; font-size: var(--font-size-base);">
+          🆕 Negocios Publicados por Clientes (Firestore · <span id="dynamic-client-businesses-count">0</span>)
+        </h4>
+        <div id="dynamic-client-businesses-list" class="catalog-services-table"></div>
+      </div>
+
+      <div id="catalog-services-table" class="catalog-services-table">
         {
           SERVICES.map((s, idx) => (
             <div
@@ -649,7 +758,7 @@ const withNewsCount = SERVICES.filter(
                   >
                     {s.verified ? "✓ Revocar Verificación" : "⚡ Verificar Oficial"}
                   </button>
-                  <a href={`/es/servicios/${s.slug}`} target="_blank" class="btn btn-secondary btn-xs">
+                  <a href={`${servicesBaseUrl}/${s.slug}`} target="_blank" class="btn btn-secondary btn-xs">
                     Ver Ficha ↗
                   </a>
                   <a
@@ -676,6 +785,10 @@ const withNewsCount = SERVICES.filter(
             </div>
           ))
         }
+      </div>
+      <div id="catalog-lazy-sentinel" class="lazy-sentinel" hidden>
+        <button type="button" id="catalog-load-more-btn" class="btn btn-secondary btn-sm">Cargar más negocios...</button
+        >
       </div>
     </article>
   </div>
@@ -810,23 +923,41 @@ const withNewsCount = SERVICES.filter(
     gap: var(--space-md);
   }
 
-  .empty-state {
+  .admin-dashboard-container :global(.empty-state) {
     font-style: italic;
     font-size: var(--font-size-sm);
     padding: var(--space-md) 0;
   }
 
-  .moderation-item-card {
+  /* Dynamic moderation & submission cards (:global because created via innerHTML) */
+  .admin-dashboard-container :global(.moderation-item-card) {
     background: var(--color-surface);
     border: 1px solid var(--color-surface-border);
-    border-radius: var(--border-radius-sm);
-    padding: var(--space-md);
+    border-radius: var(--border-radius-md, 12px);
+    padding: var(--space-lg);
     display: flex;
     flex-direction: column;
-    gap: var(--space-sm);
+    gap: var(--space-md);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+    transition:
+      border-color 0.2s ease,
+      box-shadow 0.2s ease;
   }
 
-  .item-header {
+  .admin-dashboard-container :global(.moderation-item-card:hover) {
+    border-color: color-mix(in srgb, var(--color-primary) 40%, var(--color-surface-border));
+  }
+
+  .admin-dashboard-container :global(.submission-card) {
+    border-left: 4px solid var(--color-primary);
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-primary) 3%, var(--color-surface)) 0%,
+      var(--color-surface) 100%
+    );
+  }
+
+  .admin-dashboard-container :global(.item-header) {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
@@ -834,12 +965,30 @@ const withNewsCount = SERVICES.filter(
     flex-wrap: wrap;
   }
 
-  .item-title {
-    font-weight: 700;
-    color: var(--color-text);
+  .admin-dashboard-container :global(.item-title-group) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+    flex: 1 1 240px;
   }
 
-  .item-meta {
+  .admin-dashboard-container :global(.item-title) {
+    font-weight: 800;
+    font-size: 1.05rem;
+    color: var(--color-text);
+    line-height: 1.3;
+    word-break: break-word;
+  }
+
+  .admin-dashboard-container :global(.submission-badges) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    align-items: center;
+  }
+
+  .admin-dashboard-container :global(.item-meta) {
     font-size: var(--font-size-xs);
     color: var(--color-text-muted);
     display: flex;
@@ -847,19 +996,85 @@ const withNewsCount = SERVICES.filter(
     gap: var(--space-sm);
   }
 
-  .item-proof {
+  .admin-dashboard-container :global(.submission-meta-grid) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 0.65rem var(--space-md);
+    padding: 0.85rem;
     background: var(--color-bg);
-    padding: var(--space-xs) var(--space-sm);
-    border-radius: var(--border-radius-sm);
+    border-radius: var(--border-radius-sm, 8px);
+    border: 1px solid var(--color-surface-border);
     font-size: var(--font-size-xs);
-    border-left: 3px solid var(--color-primary);
   }
 
-  .actions-flex {
+  .admin-dashboard-container :global(.submission-meta-item) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+  }
+
+  .admin-dashboard-container :global(.submission-meta-label) {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--color-text-muted);
+    font-weight: 700;
+  }
+
+  .admin-dashboard-container :global(.submission-meta-val) {
+    color: var(--color-text);
+    font-weight: 600;
+    word-break: break-word;
+  }
+
+  .admin-dashboard-container :global(.submission-meta-val a) {
+    color: var(--color-primary);
+    text-decoration: underline;
+  }
+
+  .admin-dashboard-container :global(.item-proof),
+  .admin-dashboard-container :global(.submission-description) {
+    background: var(--color-bg);
+    padding: 0.75rem var(--space-md);
+    border-radius: var(--border-radius-sm, 8px);
+    font-size: var(--font-size-sm);
+    line-height: 1.5;
+    border-left: 3px solid var(--color-primary);
+    color: var(--color-text);
+    word-break: break-word;
+  }
+
+  .admin-dashboard-container :global(.actions-flex) {
     display: flex;
     gap: var(--space-sm);
     margin-top: var(--space-xs);
+    padding-top: var(--space-sm);
+    border-top: 1px dashed var(--color-surface-border);
     flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .admin-dashboard-container :global(.submission-actions .btn),
+  .admin-dashboard-container :global(.actions-flex .btn) {
+    min-height: 42px;
+    padding: 0.55rem 1.1rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    cursor: pointer;
+  }
+
+  .admin-dashboard-container :global(.inline-action-error) {
+    color: var(--color-danger, #ef4444);
+    background: rgba(239, 68, 68, 0.08);
+    border: 1px solid rgba(239, 68, 68, 0.25);
+    border-radius: var(--border-radius-sm, 6px);
+    padding: 0.5rem 0.75rem;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
   }
 
   /* USER MANAGEMENT */
@@ -873,7 +1088,7 @@ const withNewsCount = SERVICES.filter(
     gap: var(--space-sm);
   }
 
-  .user-row-card {
+  .admin-dashboard-container :global(.user-row-card) {
     background: var(--color-bg);
     border: 1px solid var(--color-surface-border);
     border-radius: var(--border-radius-sm);
@@ -885,15 +1100,17 @@ const withNewsCount = SERVICES.filter(
     flex-wrap: wrap;
   }
 
-  .user-info-group {
+  .admin-dashboard-container :global(.user-info-group) {
     display: flex;
     align-items: center;
     gap: var(--space-sm);
+    min-width: 0;
   }
 
-  .user-avatar-circle {
+  .admin-dashboard-container :global(.user-avatar-circle) {
     width: 40px;
     height: 40px;
+    flex-shrink: 0;
     border-radius: 50%;
     background: var(--color-primary-bg);
     display: flex;
@@ -902,22 +1119,25 @@ const withNewsCount = SERVICES.filter(
     font-size: 1.2rem;
   }
 
-  .user-details {
+  .admin-dashboard-container :global(.user-details) {
     display: flex;
     flex-direction: column;
+    min-width: 0;
   }
 
-  .user-name {
+  .admin-dashboard-container :global(.user-name) {
     font-weight: 700;
     font-size: var(--font-size-sm);
+    word-break: break-word;
   }
 
-  .user-email {
+  .admin-dashboard-container :global(.user-email) {
     font-size: var(--font-size-xs);
     color: var(--color-text-muted);
+    word-break: break-all;
   }
 
-  .user-actions-group {
+  .admin-dashboard-container :global(.user-actions-group) {
     display: flex;
     align-items: center;
     gap: var(--space-xs);
@@ -927,7 +1147,7 @@ const withNewsCount = SERVICES.filter(
   /* ANALYTICS */
   .analytics-breakdown-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
     gap: var(--space-lg);
   }
 
@@ -1028,9 +1248,83 @@ const withNewsCount = SERVICES.filter(
     flex-wrap: wrap;
   }
 
+  .qc-service-card,
+  .catalog-item-card {
+    content-visibility: auto;
+    contain-intrinsic-size: 180px;
+  }
+
+  .lazy-sentinel {
+    display: flex;
+    justify-content: center;
+    padding: var(--space-md) 0;
+  }
+
+  .payment-actions-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+  }
+
+  .payment-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .payment-table {
+    min-width: 760px;
+  }
+
+  .payment-table-head,
+  .payment-table-row {
+    display: grid;
+    grid-template-columns: minmax(150px, 1.3fr) 100px minmax(150px, 1fr) 130px 110px minmax(150px, 1fr);
+    gap: var(--space-sm);
+    align-items: center;
+  }
+
+  .payment-table-head {
+    padding: var(--space-sm) var(--space-md);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+
+  .payment-table-row {
+    padding: var(--space-md);
+    border-top: 1px solid var(--color-surface-border);
+    font-size: var(--font-size-sm);
+  }
+
+  .payment-status {
+    display: inline-flex;
+    border-radius: var(--border-radius-full);
+    padding: 3px 8px;
+    font-size: var(--font-size-xs);
+    font-weight: 800;
+  }
+
+  .payment-status-confirmed {
+    background: var(--color-success-bg);
+    color: var(--color-success);
+  }
+
+  .payment-status-rejected {
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+  }
+
+  .payment-status-sandbox {
+    background: var(--color-warning-bg);
+    color: var(--color-warning);
+  }
+
   .catalog-actions-right {
     display: flex;
     gap: var(--space-xs);
+    flex-wrap: wrap;
   }
 
   .catalog-body-meta {
@@ -1047,17 +1341,65 @@ const withNewsCount = SERVICES.filter(
   @media (max-width: 768px) {
     .admin-tabs-nav {
       flex-wrap: nowrap;
+      scrollbar-width: none;
+      scroll-snap-type: x proximity;
     }
-    .user-row-card {
+    .admin-tabs-nav::-webkit-scrollbar {
+      display: none;
+    }
+    .admin-tab-btn {
+      scroll-snap-align: start;
+      padding: 0.55rem 0.85rem;
+      font-size: var(--font-size-xs);
+    }
+    .stats-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-sm);
+    }
+    .stat-card {
+      padding: var(--space-md);
+    }
+    .moderation-card {
+      padding: var(--space-md);
+    }
+    .admin-dashboard-container :global(.moderation-item-card) {
+      padding: var(--space-md);
+    }
+    .admin-dashboard-container :global(.submission-meta-grid) {
+      grid-template-columns: 1fr;
+    }
+    .admin-dashboard-container :global(.actions-flex) {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .admin-dashboard-container :global(.actions-flex .btn) {
+      width: 100%;
+    }
+    .admin-dashboard-container :global(.user-row-card) {
       flex-direction: column;
       align-items: flex-start;
+    }
+    .admin-dashboard-container :global(.user-actions-group) {
+      width: 100%;
+    }
+    .qc-filters-bar {
+      width: 100%;
+      flex-wrap: wrap;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .stats-grid {
+      grid-template-columns: 1fr;
     }
   }
 </style>
 
 <script>
   import { db } from "../lib/firebase";
+  import { escapeCsvCell } from "../lib/csvExport";
   import { authStore } from "../lib/authStore";
+  import { can, PERMISSIONS } from "../lib/permissions";
   import {
     getAllClaims,
     getAllSubmissions,
@@ -1072,7 +1414,52 @@ const withNewsCount = SERVICES.filter(
   import { verifyBusinessAsAdmin, getAllServiceOverrides } from "../lib/serviceOverrides";
   import { evaluateClaimSecurity } from "../lib/managerSecurityEngine";
   import { SERVICES } from "../data/services/index";
+  import {
+    getAllForumReports,
+    updateForumReportStatus,
+    deleteForumTopic,
+    deleteForumReplyAsAdmin,
+    type ForumReportReason,
+  } from "../lib/community";
   import type { UserRole } from "../lib/authStore";
+
+  /** Escapa caracteres HTML para evitar XSS al renderizar datos de usuario en innerHTML. */
+  function escapeHtml(val: unknown): string {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  /** Valida que una URL sea http(s) segura antes de usarla en href/src. */
+  function safeHref(url: unknown): string {
+    const str = String(url ?? "").trim();
+    return /^https?:\/\//i.test(str) ? escapeHtml(str) : "#";
+  }
+
+  /** Formatea Firestore Timestamp, Date o ISO string a fecha legible en español. */
+  function formatCreatedAt(ts: unknown): string {
+    if (!ts) return "Fecha no registrada";
+    let date: Date | null = null;
+    if (typeof (ts as any)?.toDate === "function") {
+      date = (ts as any).toDate();
+    } else if (typeof (ts as any)?.seconds === "number") {
+      date = new Date((ts as any).seconds * 1000);
+    } else if (typeof ts === "string" || typeof ts === "number") {
+      const parsed = new Date(ts);
+      if (!Number.isNaN(parsed.getTime())) date = parsed;
+    }
+    if (!date) return "Fecha no registrada";
+    return date.toLocaleString("es-ES", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
 
   /** Etiquetas i18n expuestas por la isla JSON `#admin-overlay-i18n` (GR-04). */
   interface AdminOverlayLabels {
@@ -1114,9 +1501,268 @@ const withNewsCount = SERVICES.filter(
     return { uid: currentUser.uid, documentUrl };
   }
 
-  // Tab switching logic
+  // Tab switching logic + Lazy Tab Initialization
   const tabBtns = document.querySelectorAll(".admin-tab-btn");
   const tabPanels = document.querySelectorAll(".admin-tab-panel");
+  const initializedTabs = new Set<string>();
+  let adminSessionActive = false;
+
+  const LAZY_BATCH_SIZE = 24;
+  let qcVisibleLimit = LAZY_BATCH_SIZE;
+  let catalogVisibleLimit = LAZY_BATCH_SIZE;
+  let qcActiveFilter = "all";
+  let paymentTransactions: Array<{
+    id: string;
+    idempotencyKey: string;
+    category: string;
+    serviceId: string;
+    mode: string;
+    amountEuros: number;
+    sponsorName: string;
+    sponsorMessage: string;
+    invoiceId: string;
+    status: "sandbox_recorded" | "confirmed" | "rejected";
+    createdAt: string;
+  }> = [];
+
+  function formatEuros(amount: number): string {
+    return new Intl.NumberFormat(document.documentElement.lang || "es", {
+      style: "currency",
+      currency: "EUR",
+    }).format(Number(amount || 0));
+  }
+
+  async function loadHonorPayments() {
+    const container = document.getElementById("admin-payments-list");
+    const statusFilter = document.getElementById("payment-status-filter") as HTMLSelectElement | null;
+    const status = statusFilter?.value || "all";
+    const currentUser = authStore.getState().user;
+    if (!currentUser) {
+      if (container)
+        container.innerHTML = '<p class="text-muted empty-state">Autenticación administrativa requerida.</p>';
+      return;
+    }
+
+    if (container) container.innerHTML = '<p class="text-muted empty-state">Cargando operaciones contables...</p>';
+    try {
+      const idToken = await currentUser.getIdToken();
+      const response = await fetch(`/api/admin/honor-transactions?status=${encodeURIComponent(status)}&limit=500`, {
+        headers: { Authorization: `Bearer ${idToken}` },
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.error || "No se pudo cargar el libro contable.");
+      }
+
+      paymentTransactions = Array.isArray(data.transactions) ? data.transactions : [];
+      const summary = data.summary || {};
+      const confirmed = document.getElementById("payment-confirmed-total");
+      const sandbox = document.getElementById("payment-sandbox-total");
+      const rejected = document.getElementById("payment-rejected-total");
+      const tax = document.getElementById("payment-tax-total");
+      if (confirmed) confirmed.textContent = formatEuros(summary.confirmedAmountEuros || 0);
+      if (sandbox) sandbox.textContent = formatEuros(summary.sandboxAmountEuros || 0);
+      if (rejected) rejected.textContent = formatEuros(summary.rejectedAmountEuros || 0);
+      if (tax) tax.textContent = formatEuros(summary.taxAmountEuros || 0);
+
+      const gatewayStatus = document.getElementById("payment-gateway-status");
+      if (gatewayStatus) {
+        gatewayStatus.textContent =
+          data.gatewayMode === "live" ? "Estado público: PRODUCCIÓN LIVE." : "Estado público: DEMOSTRACIÓN / SANDBOX.";
+      }
+
+      if (!container) return;
+      if (paymentTransactions.length === 0) {
+        container.innerHTML = '<p class="text-muted empty-state">No hay operaciones registradas con este filtro.</p>';
+        return;
+      }
+
+      container.innerHTML = `
+        <div class="payment-table" role="table">
+          <div class="payment-table-head" role="row">
+            <span role="columnheader">Fecha</span>
+            <span role="columnheader">Estado</span>
+            <span role="columnheader">Negocio</span>
+            <span role="columnheader">Modalidad</span>
+            <span role="columnheader">Importe</span>
+            <span role="columnheader">Factura</span>
+          </div>
+          ${paymentTransactions
+            .map((transaction) => {
+              const statusClass =
+                transaction.status === "confirmed"
+                  ? "payment-status-confirmed"
+                  : transaction.status === "rejected"
+                    ? "payment-status-rejected"
+                    : "payment-status-sandbox";
+              const statusLabel =
+                transaction.status === "confirmed"
+                  ? "Confirmado"
+                  : transaction.status === "rejected"
+                    ? "Rechazado"
+                    : "Sandbox";
+              return `
+                <div class="payment-table-row" role="row">
+                  <span role="cell">${escapeHtml(formatCreatedAt(transaction.createdAt))}</span>
+                  <span role="cell"><span class="payment-status ${statusClass}">${statusLabel}</span></span>
+                  <span role="cell">${escapeHtml(transaction.serviceId)}</span>
+                  <span role="cell">${escapeHtml(transaction.mode === "owner_bid" ? "Puja titular" : "Impulso popular")}</span>
+                  <span role="cell"><strong>${escapeHtml(formatEuros(transaction.amountEuros))}</strong></span>
+                  <span role="cell">${escapeHtml(transaction.invoiceId || "—")}</span>
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+      `;
+    } catch (error: any) {
+      if (container) {
+        container.innerHTML = `<p class="text-muted empty-state">Error: ${escapeHtml(error?.message || error)}</p>`;
+      }
+    }
+  }
+
+  function exportHonorPaymentsCsv() {
+    if (paymentTransactions.length === 0) {
+      alert("No hay operaciones que exportar.");
+      return;
+    }
+    const header = ["Fecha", "Estado", "Negocio", "Modalidad", "Importe EUR", "Factura", "Clave idempotencia"];
+    const rows = paymentTransactions.map((transaction) => [
+      formatCreatedAt(transaction.createdAt),
+      transaction.status,
+      transaction.serviceId,
+      transaction.mode,
+      transaction.amountEuros.toFixed(2),
+      transaction.invoiceId,
+      transaction.idempotencyKey,
+    ]);
+    const csv = [header, ...rows].map((row) => row.map(escapeCsvCell).join(";")).join("\r\n");
+    const blob = new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `honor-contabilidad-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function applyQcVisibility() {
+    const cards = Array.from(document.querySelectorAll("#qc-services-list .qc-service-card")) as HTMLElement[];
+    const sentinel = document.getElementById("qc-lazy-sentinel");
+    let shown = 0;
+    let totalMatching = 0;
+
+    cards.forEach((card) => {
+      const cardStatus = card.getAttribute("data-qc-status");
+      const matches = qcActiveFilter === "all" || qcActiveFilter === cardStatus;
+      if (!matches) {
+        card.style.display = "none";
+        return;
+      }
+      totalMatching++;
+      if (qcActiveFilter !== "all" || shown < qcVisibleLimit) {
+        card.style.display = "block";
+        shown++;
+      } else {
+        card.style.display = "none";
+      }
+    });
+
+    if (sentinel) {
+      sentinel.hidden = qcActiveFilter !== "all" || shown >= totalMatching;
+    }
+  }
+
+  function applyCatalogVisibility() {
+    const searchInput = document.getElementById("catalog-search-input") as HTMLInputElement | null;
+    const statusFilter = document.getElementById("catalog-status-filter") as HTMLSelectElement | null;
+    const cards = Array.from(document.querySelectorAll("#catalog-services-table .catalog-item-card")) as HTMLElement[];
+    const sentinel = document.getElementById("catalog-lazy-sentinel");
+    const query = searchInput?.value.toLowerCase().trim() || "";
+    const filter = statusFilter?.value || "all";
+    const isFiltering = Boolean(query) || filter !== "all";
+
+    let shown = 0;
+    let totalMatching = 0;
+
+    cards.forEach((card) => {
+      const name = card.getAttribute("data-service-name") || "";
+      const zone = card.getAttribute("data-service-zone") || "";
+      const cat = card.getAttribute("data-service-category") || "";
+      const phone = card.getAttribute("data-service-phone") || "";
+      const isVer = card.getAttribute("data-service-verified") === "true";
+
+      const matchesQuery =
+        !query || name.includes(query) || zone.includes(query) || cat.includes(query) || phone.includes(query);
+      const matchesFilter = filter === "all" || (filter === "verified" && isVer) || (filter === "unverified" && !isVer);
+
+      if (!matchesQuery || !matchesFilter) {
+        card.style.display = "none";
+        return;
+      }
+
+      totalMatching++;
+      if (isFiltering || shown < catalogVisibleLimit) {
+        card.style.display = "flex";
+        shown++;
+      } else {
+        card.style.display = "none";
+      }
+    });
+
+    if (sentinel) {
+      sentinel.hidden = isFiltering || shown >= totalMatching;
+    }
+  }
+
+  function setupLazySentinel(sentinelId: string, loadMoreBtnId: string, onLoadMore: () => void) {
+    const sentinel = document.getElementById(sentinelId);
+    const btn = document.getElementById(loadMoreBtnId);
+    btn?.addEventListener("click", onLoadMore);
+    if (sentinel && "IntersectionObserver" in window) {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting) && !sentinel.hidden) {
+            onLoadMore();
+          }
+        },
+        { rootMargin: "250px" },
+      );
+      observer.observe(sentinel);
+    }
+  }
+
+  function onTabActivated(targetTab: string) {
+    if (targetTab === "payments" && adminSessionActive) {
+      initializedTabs.add("payments");
+      loadHonorPayments();
+    } else if (targetTab === "users" && adminSessionActive && !initializedTabs.has("users")) {
+      initializedTabs.add("users");
+      loadUsersList();
+    } else if (targetTab === "quality-control" && !initializedTabs.has("quality-control")) {
+      initializedTabs.add("quality-control");
+      applyQcVisibility();
+      setupLazySentinel("qc-lazy-sentinel", "qc-load-more-btn", () => {
+        qcVisibleLimit += LAZY_BATCH_SIZE;
+        applyQcVisibility();
+      });
+      initOneClickVerification();
+      if (adminSessionActive) hydrateOverridesIntoAdmin();
+    } else if (targetTab === "services" && !initializedTabs.has("services")) {
+      initializedTabs.add("services");
+      applyCatalogVisibility();
+      setupLazySentinel("catalog-lazy-sentinel", "catalog-load-more-btn", () => {
+        catalogVisibleLimit += LAZY_BATCH_SIZE;
+        applyCatalogVisibility();
+      });
+      initCatalogFiltersAndToggles();
+      if (adminSessionActive) hydrateOverridesIntoAdmin();
+    }
+  }
 
   function switchTab(targetTab: string) {
     tabBtns.forEach((btn) => {
@@ -1135,6 +1781,8 @@ const withNewsCount = SERVICES.filter(
         htmlPanel.style.display = "none";
       }
     });
+
+    onTabActivated(targetTab);
   }
 
   tabBtns.forEach((btn) => {
@@ -1153,7 +1801,7 @@ const withNewsCount = SERVICES.filter(
   const currentTabParam = new URLSearchParams(window.location.search).get("tab");
   if (
     currentTabParam &&
-    ["moderation", "quality-control", "users", "analytics", "services"].includes(currentTabParam)
+    ["moderation", "quality-control", "users", "analytics", "payments", "services"].includes(currentTabParam)
   ) {
     switchTab(currentTabParam);
   }
@@ -1162,7 +1810,6 @@ const withNewsCount = SERVICES.filter(
   // Quality Control Center Interactive Filters & JSON Copy
   // ---------------------------------------------------------------------------
   const qcFilterBtns = document.querySelectorAll(".qc-filter-btn");
-  const qcCards = document.querySelectorAll(".qc-service-card");
 
   qcFilterBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -1173,15 +1820,8 @@ const withNewsCount = SERVICES.filter(
       btn.classList.add("btn-primary", "active");
       btn.classList.remove("btn-secondary");
 
-      const filter = btn.getAttribute("data-filter");
-      qcCards.forEach((card) => {
-        const cardStatus = card.getAttribute("data-qc-status");
-        if (filter === "all" || filter === cardStatus) {
-          (card as HTMLElement).style.display = "block";
-        } else {
-          (card as HTMLElement).style.display = "none";
-        }
-      });
+      qcActiveFilter = btn.getAttribute("data-filter") || "all";
+      applyQcVisibility();
     });
   });
 
@@ -1213,15 +1853,28 @@ const withNewsCount = SERVICES.filter(
   // Load Moderation & Queues Data
   // ---------------------------------------------------------------------------
   async function loadAdminData() {
+    const [claimsRes, subsRes, delsRes, reportsRes, forumReportsRes] = await Promise.allSettled([
+      getAllClaims(db),
+      getAllSubmissions(db),
+      getAllDeletionRequests(db),
+      getAllReports(db),
+      getAllForumReports(),
+    ]);
+
     // 1. Claims
-    const claims = await getAllClaims(db);
+    const claims = claimsRes.status === "fulfilled" ? claimsRes.value : [];
     const claimsContainer = document.getElementById("admin-claims-list");
     const statClaims = document.getElementById("stat-claims-val");
+    const statClaimsCount = document.getElementById("stat-claims-count");
     const pendingClaims = claims.filter((c) => c.status === "pending").length;
     if (statClaims) statClaims.textContent = pendingClaims.toString();
+    if (statClaimsCount) statClaimsCount.textContent = pendingClaims.toString();
 
     if (claimsContainer) {
-      if (claims.length === 0) {
+      if (claimsRes.status === "rejected") {
+        claimsContainer.innerHTML =
+          '<p class="text-muted empty-state">Error cargando reclamaciones. Verifica tus permisos de administrador en Firestore.</p>';
+      } else if (claims.length === 0) {
         claimsContainer.innerHTML =
           '<p class="text-muted empty-state">No hay solicitudes de reclamación registradas.</p>';
       } else {
@@ -1264,18 +1917,19 @@ const withNewsCount = SERVICES.filter(
                   : "badge-danger";
 
             return `
-          <div class="moderation-item-card" data-claim-id="${c.id}" style="border-left: 4px solid ${scoreColor};">
+          <div class="moderation-item-card" data-status="${escapeHtml(c.status || "pending")}" data-claim-id="${escapeHtml(c.id)}" style="border-left: 4px solid ${scoreColor};">
             <div class="item-header">
-              <span class="item-title">🏢 ${c.serviceName} (ID: ${c.serviceId})</span>
-              <span class="badge ${c.status === "pending" ? "badge-accent" : c.status === "approved" ? "badge-primary" : "badge-secondary"}">${c.status.toUpperCase()}</span>
+              <span class="item-title">🏢 ${escapeHtml(c.serviceName)} (ID: ${escapeHtml(c.serviceId)})</span>
+              <span class="badge ${c.status === "pending" ? "badge-accent" : c.status === "approved" ? "badge-primary" : "badge-secondary"}">${escapeHtml(c.status.toUpperCase())}</span>
             </div>
             <div class="item-meta">
-              <span>👤 Solicitante: <strong>${c.applicantName}</strong></span>
-              <span>📧 ${c.applicantEmail}</span>
-              <span>📞 ${c.applicantPhone}</span>
+              <span>👤 Solicitante: <strong>${escapeHtml(c.applicantName)}</strong></span>
+              <span>📧 ${escapeHtml(c.applicantEmail)}</span>
+              <span>📞 ${escapeHtml(c.applicantPhone)}</span>
+              <span>📅 ${escapeHtml(formatCreatedAt(c.createdAt))}</span>
             </div>
             <div class="item-proof">
-              <strong>Acreditación/CIF aportado:</strong> <code>${c.verificationProof}</code>
+              <strong>Acreditación/CIF aportado:</strong> <code>${escapeHtml(c.verificationProof)}</code>
             </div>
 
             <!-- Panel de Auditoría y Verificación de Seguridad Fiscal -->
@@ -1296,7 +1950,7 @@ const withNewsCount = SERVICES.filter(
                 secEval.reasons.length > 0
                   ? `
                 <div style="margin-top: 0.4rem; font-size: 0.75rem; color: #fca5a5;">
-                  ${secEval.reasons.map((r) => `<div>• ${r}</div>`).join("")}
+                  ${secEval.reasons.map((r) => `<div>• ${escapeHtml(r)}</div>`).join("")}
                 </div>
               `
                   : ""
@@ -1304,13 +1958,19 @@ const withNewsCount = SERVICES.filter(
             </div>
 
             ${
+              c.decisionNotes
+                ? `<div class="item-proof"><strong>Nota de resolución:</strong> ${escapeHtml(c.decisionNotes)}</div>`
+                : ""
+            }
+
+            ${
               c.status === "pending"
                 ? `
               <div class="actions-flex" style="margin-top: 0.75rem;">
-                <button type="button" class="btn btn-primary btn-sm approve-claim-btn" data-id="${c.id}" data-uid="${c.applicantUid}" data-service-id="${c.serviceId}">
+                <button type="button" class="btn btn-primary btn-sm approve-claim-btn" data-id="${escapeHtml(c.id)}" data-uid="${escapeHtml(c.applicantUid)}" data-service-id="${escapeHtml(c.serviceId)}">
                   ✓ Aprobar y verificar titularidad (Manager)
                 </button>
-                <button type="button" class="btn btn-secondary btn-sm reject-claim-btn" data-id="${c.id}">✕ Rechazar</button>
+                <button type="button" class="btn btn-secondary btn-sm reject-claim-btn" data-id="${escapeHtml(c.id)}">✕ Rechazar</button>
               </div>
             `
                 : ""
@@ -1335,7 +1995,7 @@ const withNewsCount = SERVICES.filter(
                 serviceSlug,
                 reviewerUid: authStore.getState().user?.uid ?? "",
               });
-              loadAdminData();
+              await loadAdminData();
             } catch (err: any) {
               alert("Error al verificar reclamación: " + (err.message || err));
               btn.removeAttribute("disabled");
@@ -1347,49 +2007,106 @@ const withNewsCount = SERVICES.filter(
         claimsContainer.querySelectorAll(".reject-claim-btn").forEach((btn) => {
           btn.addEventListener("click", async () => {
             const id = btn.getAttribute("data-id")!;
+            const reason = window.prompt("Motivo del rechazo (opcional, visible para el solicitante):", "");
+            if (reason === null) return;
+            const originalText = btn.textContent || "✕ Rechazar";
             btn.setAttribute("disabled", "true");
-            await updateClaimStatus(db, id, "rejected", { reviewerUid: authStore.getState().user?.uid ?? "" });
-            loadAdminData();
+            btn.textContent = "⏳ Rechazando...";
+            try {
+              await updateClaimStatus(db, id, "rejected", {
+                reviewerUid: authStore.getState().user?.uid ?? "",
+                notes: reason.trim() || undefined,
+              });
+              await loadAdminData();
+            } catch (err: any) {
+              alert("Error al rechazar reclamación: " + (err?.message || err));
+              btn.removeAttribute("disabled");
+              btn.textContent = originalText;
+            }
           });
         });
       }
     }
 
     // 2. Submissions
-    const submissions = await getAllSubmissions(db);
+    const submissions = subsRes.status === "fulfilled" ? subsRes.value : [];
     const subsContainer = document.getElementById("admin-subs-list");
     const statSubs = document.getElementById("stat-subs-val");
+    const statSubsCount = document.getElementById("stat-subs-count");
     const pendingSubs = submissions.filter((s) => s.status === "pending").length;
     if (statSubs) statSubs.textContent = pendingSubs.toString();
+    if (statSubsCount) statSubsCount.textContent = pendingSubs.toString();
 
     if (subsContainer) {
-      if (submissions.length === 0) {
+      if (subsRes.status === "rejected") {
+        subsContainer.innerHTML = '<p class="text-muted empty-state">Error cargando propuestas de nuevos negocios.</p>';
+      } else if (submissions.length === 0) {
         subsContainer.innerHTML =
           '<p class="text-muted empty-state">No hay propuestas de nuevos negocios pendientes.</p>';
       } else {
         subsContainer.innerHTML = submissions
           .map(
             (s) => `
-          <div class="moderation-item-card" data-sub-id="${s.id}">
+          <div class="moderation-item-card submission-card" data-status="${escapeHtml(s.status || "pending")}" data-sub-id="${escapeHtml(s.id)}">
             <div class="item-header">
-              <span class="item-title">📝 ${s.name} [${s.category} · 📍 ${s.zone}]</span>
-              <span class="badge ${s.status === "pending" ? "badge-accent" : s.status === "approved" ? "badge-primary" : "badge-secondary"}">${s.status.toUpperCase()}</span>
+              <div class="item-title-group">
+                <span class="item-title">📝 ${escapeHtml(s.name)}</span>
+                <div class="submission-badges">
+                  <span class="badge badge-primary">${escapeHtml(s.category)}</span>
+                  <span class="badge badge-secondary">📍 ${escapeHtml(s.zone)}</span>
+                  <span class="badge badge-secondary">📅 ${escapeHtml(formatCreatedAt(s.createdAt))}</span>
+                </div>
+              </div>
+              <span class="badge ${s.status === "pending" ? "badge-accent" : s.status === "approved" ? "badge-success" : "badge-secondary"}">${escapeHtml((s.status || "pending").toUpperCase())}</span>
             </div>
-            <div class="item-meta">
-              <span>👤 Proponente: ${s.applicantName} (${s.applicantEmail})</span>
-              <span>📞 ${s.phone}</span>
-              ${s.website ? `<span>🌐 <a href="${s.website}" target="_blank">${s.website}</a></span>` : ""}
-              <span>📍 ${s.address}</span>
+
+            <div class="submission-meta-grid">
+              <div class="submission-meta-item">
+                <span class="submission-meta-label">👤 Proponente</span>
+                <span class="submission-meta-val">${escapeHtml(s.applicantName || "Sin nombre")}</span>
+              </div>
+              <div class="submission-meta-item">
+                <span class="submission-meta-label">📧 Email</span>
+                <span class="submission-meta-val">${s.applicantEmail ? `<a href="mailto:${escapeHtml(s.applicantEmail)}">${escapeHtml(s.applicantEmail)}</a>` : "—"}</span>
+              </div>
+              <div class="submission-meta-item">
+                <span class="submission-meta-label">📞 Teléfono</span>
+                <span class="submission-meta-val">${escapeHtml(s.phone || "No indicado")}</span>
+              </div>
+              <div class="submission-meta-item">
+                <span class="submission-meta-label">📍 Dirección</span>
+                <span class="submission-meta-val">${escapeHtml(s.address || "No indicada")}</span>
+              </div>
+              ${
+                s.website
+                  ? `
+              <div class="submission-meta-item">
+                <span class="submission-meta-label">🌐 Sitio Web</span>
+                <span class="submission-meta-val"><a href="${safeHref(s.website)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.website)} ↗</a></span>
+              </div>`
+                  : ""
+              }
             </div>
-            <div class="item-proof">
-              <strong>Descripción:</strong> ${s.description}
+
+            <div class="submission-description">
+              <strong>Descripción de la propuesta:</strong><br />
+              ${escapeHtml(s.description || "Sin descripción")}
             </div>
+
             ${
-              s.status === "pending"
+              s.decisionNotes
+                ? `<div class="item-proof"><strong>Nota de resolución:</strong> ${escapeHtml(s.decisionNotes)}</div>`
+                : ""
+            }
+
+            <div class="inline-action-error" hidden></div>
+
+            ${
+              (s.status || "pending") === "pending"
                 ? `
-              <div class="actions-flex">
-                <button type="button" class="btn btn-primary btn-sm approve-sub-btn" data-id="${s.id}">✓ Aprobar Propuesta</button>
-                <button type="button" class="btn btn-secondary btn-sm reject-sub-btn" data-id="${s.id}">✕ Rechazar</button>
+              <div class="actions-flex submission-actions">
+                <button type="button" class="btn btn-primary approve-sub-btn" data-id="${escapeHtml(s.id)}">✓ Aprobar y Publicar</button>
+                <button type="button" class="btn btn-outline-danger reject-sub-btn" data-id="${escapeHtml(s.id)}">✕ Rechazar Propuesta</button>
               </div>
             `
                 : ""
@@ -1402,51 +2119,108 @@ const withNewsCount = SERVICES.filter(
         subsContainer.querySelectorAll(".approve-sub-btn").forEach((btn) => {
           btn.addEventListener("click", async () => {
             const id = btn.getAttribute("data-id")!;
-            await updateSubmissionStatus(db, id, "approved");
-            loadAdminData();
+            const card = btn.closest(".submission-card");
+            const errBox = card?.querySelector(".inline-action-error") as HTMLElement | null;
+            if (errBox) errBox.hidden = true;
+
+            const originalText = btn.textContent || "✓ Aprobar y Publicar";
+            const siblingReject = card?.querySelector(".reject-sub-btn") as HTMLButtonElement | null;
+            btn.setAttribute("disabled", "true");
+            if (siblingReject) siblingReject.setAttribute("disabled", "true");
+            btn.textContent = "⏳ Aprobando...";
+            try {
+              await updateSubmissionStatus(db, id, "approved", authStore.getState().user?.uid);
+              await loadAdminData();
+            } catch (err: any) {
+              const msg = "No se pudo aprobar la propuesta: " + (err?.message || err);
+              if (errBox) {
+                errBox.textContent = msg;
+                errBox.hidden = false;
+              } else {
+                alert(msg);
+              }
+              btn.removeAttribute("disabled");
+              if (siblingReject) siblingReject.removeAttribute("disabled");
+              btn.textContent = originalText;
+            }
           });
         });
 
         subsContainer.querySelectorAll(".reject-sub-btn").forEach((btn) => {
           btn.addEventListener("click", async () => {
             const id = btn.getAttribute("data-id")!;
-            await updateSubmissionStatus(db, id, "rejected");
-            loadAdminData();
+            const reason = window.prompt("Motivo del rechazo (opcional, visible para el usuario):", "");
+            if (reason === null) return;
+            const card = btn.closest(".submission-card");
+            const errBox = card?.querySelector(".inline-action-error") as HTMLElement | null;
+            if (errBox) errBox.hidden = true;
+
+            const originalText = btn.textContent || "✕ Rechazar Propuesta";
+            const siblingApprove = card?.querySelector(".approve-sub-btn") as HTMLButtonElement | null;
+            btn.setAttribute("disabled", "true");
+            if (siblingApprove) siblingApprove.setAttribute("disabled", "true");
+            btn.textContent = "⏳ Rechazando...";
+            try {
+              await updateSubmissionStatus(
+                db,
+                id,
+                "rejected",
+                authStore.getState().user?.uid,
+                reason.trim() || undefined,
+              );
+              await loadAdminData();
+            } catch (err: any) {
+              const msg = "No se pudo rechazar la propuesta: " + (err?.message || err);
+              if (errBox) {
+                errBox.textContent = msg;
+                errBox.hidden = false;
+              } else {
+                alert(msg);
+              }
+              btn.removeAttribute("disabled");
+              if (siblingApprove) siblingApprove.removeAttribute("disabled");
+              btn.textContent = originalText;
+            }
           });
         });
       }
     }
 
     // 3. Deletions
-    const deletions = await getAllDeletionRequests(db);
+    const deletions = delsRes.status === "fulfilled" ? delsRes.value : [];
     const delsContainer = document.getElementById("admin-dels-list");
     const statDels = document.getElementById("stat-dels-val");
+    const statDelsCount = document.getElementById("stat-dels-count");
     const pendingDels = deletions.filter((d) => d.status === "pending").length;
     if (statDels) statDels.textContent = pendingDels.toString();
+    if (statDelsCount) statDelsCount.textContent = pendingDels.toString();
 
     if (delsContainer) {
-      if (deletions.length === 0) {
+      if (delsRes.status === "rejected") {
+        delsContainer.innerHTML = '<p class="text-muted empty-state">Error cargando solicitudes de baja.</p>';
+      } else if (deletions.length === 0) {
         delsContainer.innerHTML = '<p class="text-muted empty-state">No hay solicitudes de baja pendientes.</p>';
       } else {
         delsContainer.innerHTML = deletions
           .map(
             (d) => `
-          <div class="moderation-item-card" data-del-id="${d.id}">
+          <div class="moderation-item-card" data-status="${escapeHtml(d.status || "pending")}" data-del-id="${escapeHtml(d.id)}">
             <div class="item-header">
-              <span class="item-title">🗑️ Solicitud de Supresión: ${d.serviceName}</span>
-              <span class="badge ${d.status === "pending" ? "badge-danger" : "badge-secondary"}">${d.status.toUpperCase()}</span>
+              <span class="item-title">🗑️ Solicitud de Supresión: ${escapeHtml(d.serviceName)}</span>
+              <span class="badge ${d.status === "pending" ? "badge-danger" : "badge-secondary"}">${escapeHtml(d.status.toUpperCase())}</span>
             </div>
             <div class="item-meta">
-              <span>📧 Contacto: ${d.applicantEmail}</span>
+              <span>📧 Contacto: ${escapeHtml(d.applicantEmail)}</span>
+              <span>📅 ${escapeHtml(formatCreatedAt(d.createdAt))}</span>
             </div>
             <div class="item-proof">
-              <strong>Motivo:</strong> ${d.reason}
+              <strong>Motivo:</strong> ${escapeHtml(d.reason)}
             </div>
             ${
               d.status === "pending"
                 ? `
               <div class="actions-flex">
-                <button type="button" class="btn btn-danger btn-sm process-del-btn" data-id="${d.id}">Tramitar Baja / Marcar Procesado</button>
+                <button type="button" class="btn btn-danger btn-sm process-del-btn" data-id="${escapeHtml(d.id)}">Tramitar Baja / Marcar Procesado</button>
               </div>
             `
                 : ""
@@ -1459,26 +2233,42 @@ const withNewsCount = SERVICES.filter(
         delsContainer.querySelectorAll(".process-del-btn").forEach((btn) => {
           btn.addEventListener("click", async () => {
             const id = btn.getAttribute("data-id")!;
-            await updateDeletionRequestStatus(db, id, "processed");
-            loadAdminData();
+            const originalText = btn.textContent || "Tramitar Baja / Marcar Procesado";
+            btn.setAttribute("disabled", "true");
+            btn.textContent = "⏳ Procesando...";
+            try {
+              await updateDeletionRequestStatus(db, id, "processed");
+              await loadAdminData();
+            } catch (err: any) {
+              alert("Error al tramitar baja: " + (err?.message || err));
+              btn.removeAttribute("disabled");
+              btn.textContent = originalText;
+            }
           });
         });
       }
     }
 
     // 4. Reports
-    const reports = await getAllReports(db);
+    const reports = reportsRes.status === "fulfilled" ? reportsRes.value : [];
     const reportsContainer = document.getElementById("admin-reports-list");
     const statReports = document.getElementById("stat-reports-val");
+    const statReportsCount = document.getElementById("stat-reports-count");
     const pendingReports = reports.filter((r) => r.status === "pending").length;
     if (statReports) statReports.textContent = pendingReports.toString();
+    if (statReportsCount) statReportsCount.textContent = pendingReports.toString();
 
-    const totalPending = pendingClaims + pendingSubs + pendingDels + pendingReports;
+    const pendingForumReports =
+      forumReportsRes.status === "fulfilled" ? forumReportsRes.value.filter((r) => r.status === "pending").length : 0;
+
+    const totalPending = pendingClaims + pendingSubs + pendingDels + pendingReports + pendingForumReports;
     const badgeTotal = document.getElementById("tab-badge-pending-total");
     if (badgeTotal) badgeTotal.textContent = totalPending.toString();
 
     if (reportsContainer) {
-      if (reports.length === 0) {
+      if (reportsRes.status === "rejected") {
+        reportsContainer.innerHTML = '<p class="text-muted empty-state">Error cargando reportes de la comunidad.</p>';
+      } else if (reports.length === 0) {
         reportsContainer.innerHTML =
           '<p class="text-muted empty-state">No hay reportes de la comunidad pendientes. 🎉</p>';
       } else {
@@ -1494,22 +2284,23 @@ const withNewsCount = SERVICES.filter(
         reportsContainer.innerHTML = reports
           .map(
             (r) => `
-          <div class="moderation-item-card" data-report-id="${r.id}">
+          <div class="moderation-item-card" data-status="${escapeHtml(r.status || "pending")}" data-report-id="${escapeHtml(r.id)}">
             <div class="item-header">
-              <span class="item-title">${categoryLabels[r.category] || "🚩 Reporte"} — ${r.serviceName}</span>
-              <span class="badge ${r.status === "pending" ? "badge-accent" : "badge-secondary"}">${r.status.toUpperCase()}</span>
+              <span class="item-title">${categoryLabels[r.category] || "🚩 Reporte"} — ${escapeHtml(r.serviceName)}</span>
+              <span class="badge ${r.status === "pending" ? "badge-accent" : "badge-secondary"}">${escapeHtml(r.status.toUpperCase())}</span>
             </div>
             <div class="item-meta">
-              <span>👤 Reportero: ${r.reporterEmail || "Anónimo / Comunidad"}</span>
+              <span>👤 Reportero: ${escapeHtml(r.reporterEmail || "Anónimo / Comunidad")}</span>
+              <span>📅 ${escapeHtml(formatCreatedAt(r.createdAt))}</span>
             </div>
             <div class="item-proof">
-              <strong>Detalle:</strong> ${r.description}
+              <strong>Detalle:</strong> ${escapeHtml(r.description)}
             </div>
             ${
               r.status === "pending"
                 ? `
               <div class="actions-flex">
-                <button type="button" class="btn btn-primary btn-sm resolve-report-btn" data-id="${r.id}">✓ Marcar como Resuelto</button>
+                <button type="button" class="btn btn-primary btn-sm resolve-report-btn" data-id="${escapeHtml(r.id)}">✓ Marcar como Resuelto</button>
               </div>
             `
                 : ""
@@ -1522,18 +2313,139 @@ const withNewsCount = SERVICES.filter(
         reportsContainer.querySelectorAll(".resolve-report-btn").forEach((btn) => {
           btn.addEventListener("click", async () => {
             const id = btn.getAttribute("data-id")!;
-            await updateReportStatus(db, id, "processed");
-            loadAdminData();
+            const originalText = btn.textContent || "✓ Marcar como Resuelto";
+            btn.setAttribute("disabled", "true");
+            btn.textContent = "⏳ Resolviendo...";
+            try {
+              await updateReportStatus(db, id, "processed");
+              await loadAdminData();
+            } catch (err: any) {
+              alert("Error al resolver reporte: " + (err?.message || err));
+              btn.removeAttribute("disabled");
+              btn.textContent = originalText;
+            }
           });
         });
       }
     }
 
-    // Activar verificaciones interactivas e hidratar superposiciones
-    initOneClickVerification();
-    initCatalogFiltersAndToggles();
-    await hydrateOverridesIntoAdmin();
+    // 5. Forum Reports (moderación del foro comunitario)
+    const forumReports = forumReportsRes.status === "fulfilled" ? forumReportsRes.value : [];
+    const forumReportsContainer = document.getElementById("admin-forum-reports-list");
+    if (forumReportsContainer) {
+      if (forumReportsRes.status === "rejected") {
+        forumReportsContainer.innerHTML = '<p class="text-muted empty-state">Error cargando reportes del foro.</p>';
+      } else if (forumReports.length === 0) {
+        forumReportsContainer.innerHTML =
+          '<p class="text-muted empty-state">No hay reportes del foro pendientes. 🎉</p>';
+      } else {
+        const forumReasonLabels: Record<ForumReportReason, string> = {
+          spam: "🗑️ Spam o publicidad",
+          offensive: "😠 Contenido ofensivo",
+          misinformation: "⚠️ Información falsa",
+          other: "📝 Otro motivo",
+        };
+
+        forumReportsContainer.innerHTML = forumReports
+          .map(
+            (r) => `
+          <div class="moderation-item-card" data-forum-report-id="${escapeHtml(r.id)}">
+            <div class="item-header">
+              <span class="item-title">💬 ${forumReasonLabels[r.reason] || "🚩 Reporte"} — ${escapeHtml(r.reporterName)}</span>
+              <span class="badge ${r.status === "pending" ? "badge-accent" : "badge-secondary"}">${escapeHtml(r.status.toUpperCase())}</span>
+            </div>
+            <div class="item-meta">
+              <span>🎯 Objetivo: ${escapeHtml(r.topicId ? `tema ${r.topicId}` : `respuesta ${r.replyId}`)}</span>
+              <span>📅 ${escapeHtml(formatCreatedAt(r.createdAt))}</span>
+            </div>
+            ${r.details ? `<div class="item-proof"><strong>Detalle:</strong> ${escapeHtml(r.details)}</div>` : ""}
+            ${
+              r.status === "pending"
+                ? `
+              <div class="actions-flex">
+                <button type="button" class="btn btn-primary btn-sm resolve-forum-report-btn" data-id="${escapeHtml(r.id)}">✓ Marcar como Resuelto</button>
+                <button type="button" class="btn btn-secondary btn-sm delete-forum-content-btn" data-topic-id="${escapeHtml(r.topicId || "")}" data-reply-id="${escapeHtml(r.replyId || "")}">🗑️ Eliminar contenido</button>
+              </div>
+            `
+                : ""
+            }
+          </div>
+        `,
+          )
+          .join("");
+
+        forumReportsContainer.querySelectorAll(".resolve-forum-report-btn").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const id = btn.getAttribute("data-id")!;
+            const originalText = btn.textContent || "✓ Marcar como Resuelto";
+            btn.setAttribute("disabled", "true");
+            btn.textContent = "⏳ Resolviendo...";
+            try {
+              await updateForumReportStatus(id, "processed");
+              await loadAdminData();
+            } catch (err: any) {
+              alert("Error al resolver reporte del foro: " + (err?.message || err));
+              btn.removeAttribute("disabled");
+              btn.textContent = originalText;
+            }
+          });
+        });
+
+        forumReportsContainer.querySelectorAll(".delete-forum-content-btn").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const topicId = btn.getAttribute("data-topic-id") || "";
+            const replyId = btn.getAttribute("data-reply-id") || "";
+            const target = topicId ? `tema ${topicId}` : `respuesta ${replyId}`;
+            if (!confirm(`¿Eliminar definitivamente el ${target}? Esta acción no se puede deshacer.`)) return;
+            const originalText = btn.textContent || "🗑️ Eliminar contenido";
+            btn.setAttribute("disabled", "true");
+            btn.textContent = "⏳ Eliminando...";
+            try {
+              if (topicId) {
+                await deleteForumTopic(topicId);
+              } else if (replyId) {
+                await deleteForumReplyAsAdmin(replyId);
+              }
+              await loadAdminData();
+            } catch (err: any) {
+              alert("Error al eliminar contenido del foro: " + (err?.message || err));
+              btn.removeAttribute("disabled");
+              btn.textContent = originalText;
+            }
+          });
+        });
+      }
+    }
+
+    applyModerationStatusFilter();
+
+    // Si las pestañas pesadas ya fueron abiertas, rehidratar sus overrides
+    if (initializedTabs.has("quality-control") || initializedTabs.has("services")) {
+      await hydrateOverridesIntoAdmin();
+    }
   }
+
+  let activeModFilter = "all";
+  function applyModerationStatusFilter() {
+    document.querySelectorAll(".moderation-sections-grid .moderation-item-card").forEach((card) => {
+      const status = card.getAttribute("data-status") || "pending";
+      const show = activeModFilter === "all" || status === activeModFilter;
+      (card as HTMLElement).style.display = show ? "flex" : "none";
+    });
+  }
+
+  document.querySelectorAll(".mod-status-filter-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".mod-status-filter-btn").forEach((b) => {
+        b.classList.remove("btn-primary", "active");
+        b.classList.add("btn-secondary");
+      });
+      btn.classList.add("btn-primary", "active");
+      btn.classList.remove("btn-secondary");
+      activeModFilter = btn.getAttribute("data-mod-filter") || "all";
+      applyModerationStatusFilter();
+    });
+  });
 
   // ---------------------------------------------------------------------------
   // One-Click Business Verification (Quality Control Tab)
@@ -1572,21 +2484,24 @@ const withNewsCount = SERVICES.filter(
 
           // Actualizar tarjeta en DOM
           const card = btn.closest(".qc-service-card") as HTMLElement;
+          const wasInReview = card?.getAttribute("data-qc-status") === "review";
           if (card) {
             card.setAttribute("data-qc-status", "verified");
-            const badge = card.querySelector(".badge-accent");
+            const badge = card.querySelector(".qc-score-badge");
             if (badge) {
-              badge.className = "badge badge-success";
+              badge.className = "badge qc-score-badge badge-success";
               badge.textContent = "95% ✅ VERIFICADO";
             }
           }
 
-          // Actualizar contador del badge de la pestaña de triaje
-          const reviewBadge = document.querySelector('[data-tab="quality-control"] .tab-badge');
-          if (reviewBadge) {
-            const currentCount = parseInt(reviewBadge.textContent || "0", 10);
-            if (currentCount > 0) {
-              reviewBadge.textContent = (currentCount - 1).toString();
+          // Actualizar contador del badge de la pestaña de triaje solo si estaba en revisión
+          if (wasInReview) {
+            const reviewBadge = document.querySelector('[data-tab="quality-control"] .tab-badge');
+            if (reviewBadge) {
+              const currentCount = parseInt(reviewBadge.textContent || "0", 10);
+              if (currentCount > 0) {
+                reviewBadge.textContent = (currentCount - 1).toString();
+              }
             }
           }
 
@@ -1613,35 +2528,14 @@ const withNewsCount = SERVICES.filter(
   function initCatalogFiltersAndToggles() {
     const searchInput = document.getElementById("catalog-search-input") as HTMLInputElement;
     const statusFilter = document.getElementById("catalog-status-filter") as HTMLSelectElement;
-    const catalogCards = document.querySelectorAll(".catalog-item-card");
-
-    function filterCatalog() {
-      const query = searchInput?.value.toLowerCase().trim() || "";
-      const filter = statusFilter?.value || "all";
-
-      catalogCards.forEach((card) => {
-        const name = card.getAttribute("data-service-name") || "";
-        const zone = card.getAttribute("data-service-zone") || "";
-        const cat = card.getAttribute("data-service-category") || "";
-        const phone = card.getAttribute("data-service-phone") || "";
-        const isVer = card.getAttribute("data-service-verified") === "true";
-
-        const matchesQuery =
-          !query || name.includes(query) || zone.includes(query) || cat.includes(query) || phone.includes(query);
-        const matchesFilter =
-          filter === "all" || (filter === "verified" && isVer) || (filter === "unverified" && !isVer);
-
-        (card as HTMLElement).style.display = matchesQuery && matchesFilter ? "flex" : "none";
-      });
-    }
 
     if (searchInput && searchInput.getAttribute("data-filter-attached") !== "true") {
       searchInput.setAttribute("data-filter-attached", "true");
-      searchInput.addEventListener("input", filterCatalog);
+      searchInput.addEventListener("input", applyCatalogVisibility);
     }
     if (statusFilter && statusFilter.getAttribute("data-filter-attached") !== "true") {
       statusFilter.setAttribute("data-filter-attached", "true");
-      statusFilter.addEventListener("change", filterCatalog);
+      statusFilter.addEventListener("change", applyCatalogVisibility);
     }
 
     document.querySelectorAll(".catalog-toggle-verify-btn").forEach((btn) => {
@@ -1659,16 +2553,18 @@ const withNewsCount = SERVICES.filter(
         }
         const adminUid = currentUser.uid;
 
-        btn.setAttribute("disabled", "true");
         const newVerifiedState = !isCurrentlyVerified;
 
         // Revocar no requiere evidencia; volver a sellar sí (INV-01).
+        // Se valida ANTES de deshabilitar el botón para no dejarlo bloqueado si se cancela el prompt.
         let revokeDocumentUrl: string | undefined;
         if (newVerifiedState) {
           const evidence = requireVerificationEvidence();
           if (!evidence) return;
           revokeDocumentUrl = evidence.documentUrl;
         }
+
+        btn.setAttribute("disabled", "true");
 
         try {
           await verifyBusinessAsAdmin(db, slug, adminUid, {
@@ -1713,7 +2609,13 @@ const withNewsCount = SERVICES.filter(
   async function hydrateOverridesIntoAdmin() {
     try {
       const overrides = await getAllServiceOverrides(db);
+      const staticSlugs = new Set(SERVICES.map((s) => s.slug));
+      const dynamicEntries: Array<[string, (typeof overrides)[string]]> = [];
+
       Object.entries(overrides).forEach(([slug, ov]) => {
+        if (!staticSlugs.has(slug) && ov.name) {
+          dynamicEntries.push([slug, ov]);
+        }
         if (ov.verified !== undefined) {
           // Actualizar tarjeta del Catálogo
           const catalogCard = document.querySelector(`.catalog-item-card[data-service-slug="${slug}"]`);
@@ -1734,22 +2636,88 @@ const withNewsCount = SERVICES.filter(
 
           // Actualizar tarjeta de Triaje / Control de Calidad
           const qcBtn = document.querySelector(`.one-click-verify-btn[data-service-slug="${slug}"]`);
-          if (qcBtn && ov.verified) {
-            qcBtn.innerHTML = `✓ Validado (${ov.confidenceScore || 95}%)`;
-            qcBtn.classList.remove("btn-success");
-            qcBtn.classList.add("btn-primary");
+          if (qcBtn) {
             const qcCard = qcBtn.closest(".qc-service-card") as HTMLElement;
-            if (qcCard) {
-              qcCard.setAttribute("data-qc-status", "verified");
-              const qcBadge = qcCard.querySelector(".badge-accent");
+            const qcBadge = qcCard?.querySelector(".qc-score-badge");
+            if (ov.verified) {
+              qcBtn.innerHTML = `✓ Validado (${ov.confidenceScore || 95}%)`;
+              qcBtn.classList.remove("btn-success");
+              qcBtn.classList.add("btn-primary");
+              if (qcCard) qcCard.setAttribute("data-qc-status", "verified");
               if (qcBadge) {
-                qcBadge.className = "badge badge-success";
+                qcBadge.className = "badge qc-score-badge badge-success";
                 qcBadge.textContent = `${ov.confidenceScore || 95}% ✅ VERIFICADO`;
+              }
+            } else {
+              qcBtn.innerHTML = "⚡ Validar (95%)";
+              qcBtn.classList.remove("btn-primary");
+              qcBtn.classList.add("btn-success");
+              if (qcCard) qcCard.setAttribute("data-qc-status", "review");
+              if (qcBadge) {
+                const score = ov.confidenceScore ?? 70;
+                qcBadge.className = `badge qc-score-badge ${score >= 85 ? "badge-success" : "badge-accent"}`;
+                qcBadge.textContent = `${score}% ${score >= 85 ? "✅ VERIFICADO" : "⚠️ REQUIERE REVISIÓN"}`;
               }
             }
           }
         }
       });
+
+      // Renderizar negocios publicados por clientes en la pestaña Catálogo
+      const dynSection = document.getElementById("dynamic-client-businesses-section");
+      const dynList = document.getElementById("dynamic-client-businesses-list");
+      const dynCount = document.getElementById("dynamic-client-businesses-count");
+      if (dynSection && dynList) {
+        if (dynamicEntries.length === 0) {
+          dynSection.style.display = "none";
+        } else {
+          const base = dynSection.getAttribute("data-services-base") || "/servicios";
+          dynSection.style.display = "block";
+          if (dynCount) dynCount.textContent = dynamicEntries.length.toString();
+          dynList.innerHTML = dynamicEntries
+            .map(
+              ([slug, ov]) => `
+            <div class="catalog-item-card" data-service-slug="${escapeHtml(slug)}" data-service-verified="${ov.verified ? "true" : "false"}">
+              <div class="catalog-header">
+                <div class="catalog-info-left">
+                  <span class="catalog-idx">🆕</span>
+                  <div>
+                    <h4 class="catalog-name">${escapeHtml(ov.name)}</h4>
+                    <div class="catalog-tags">
+                      <span class="badge badge-primary">${escapeHtml(ov.category || "servicios-profesionales")}</span>
+                      <span class="badge badge-accent">📍 ${escapeHtml(ov.zone || "palma")}</span>
+                      <span class="badge catalog-verified-badge ${ov.verified ? "badge-success" : "badge-secondary"}">
+                        ${ov.verified ? "✅ Verificado Oficial" : "⚠️ Publicado (Sin Sello Oficial)"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="catalog-actions-right">
+                  <button
+                    type="button"
+                    class="btn btn-xs catalog-toggle-verify-btn ${ov.verified ? "btn-secondary" : "btn-success"}"
+                    data-service-slug="${escapeHtml(slug)}"
+                    data-is-verified="${ov.verified ? "true" : "false"}"
+                  >
+                    ${ov.verified ? "✓ Revocar Verificación" : "⚡ Verificar Oficial"}
+                  </button>
+                  <a href="${escapeHtml(base)}/${encodeURIComponent(slug)}" target="_blank" class="btn btn-secondary btn-xs">
+                    Ver Ficha ↗
+                  </a>
+                </div>
+              </div>
+              <div class="catalog-body-meta">
+                <span><strong>Dirección:</strong> ${escapeHtml(ov.address || "Mallorca")}</span>
+                <span><strong>Tel:</strong> ${escapeHtml(ov.phone || "—")}</span>
+                <span><strong>Horario:</strong> ${escapeHtml(ov.schedule || "—")}</span>
+              </div>
+            </div>
+          `,
+            )
+            .join("");
+          initCatalogFiltersAndToggles();
+        }
+      }
     } catch (err) {
       console.warn("Could not hydrate overrides into admin:", err);
     }
@@ -1758,86 +2726,139 @@ const withNewsCount = SERVICES.filter(
   // ---------------------------------------------------------------------------
   // Load Users List (Tab 2)
   // ---------------------------------------------------------------------------
+  let allUsersCache: Awaited<ReturnType<typeof getAllUsers>> = [];
+
+  function renderUsersList(filteredUsers: typeof allUsersCache) {
+    const usersContainer = document.getElementById("admin-users-list");
+    if (!usersContainer) return;
+
+    if (filteredUsers.length === 0) {
+      usersContainer.innerHTML = '<p class="text-muted empty-state">No hay usuarios que coincidan con la búsqueda.</p>';
+      return;
+    }
+
+    usersContainer.innerHTML = filteredUsers
+      .map(
+        (u) => `
+      <div class="user-row-card" data-user-uid="${escapeHtml(u.uid)}">
+        <div class="user-info-group">
+          <div class="user-avatar-circle">
+            ${u.photoURL && /^https?:\/\//i.test(u.photoURL) ? `<img src="${safeHref(u.photoURL)}" alt="${escapeHtml(u.displayName)}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" />` : "👤"}
+          </div>
+          <div class="user-details">
+            <span class="user-name">${escapeHtml(u.displayName || "Usuario sin nombre")}</span>
+            <span class="user-email">${escapeHtml(u.email)}</span>
+          </div>
+        </div>
+        <div class="user-actions-group">
+          <span class="badge ${u.role === "admin" ? "badge-admin" : u.role === "manager" ? "badge-primary" : "badge-secondary"}">
+            ${escapeHtml(u.role ? u.role.toUpperCase() : "USER")}
+          </span>
+          <button type="button" class="btn btn-outline-primary btn-xs change-role-btn" data-uid="${escapeHtml(u.uid)}" data-target-role="manager">
+            Hacer Manager
+          </button>
+          <button type="button" class="btn btn-secondary btn-xs change-role-btn" data-uid="${escapeHtml(u.uid)}" data-target-role="user">
+            Usuario Normal
+          </button>
+          <button type="button" class="btn btn-danger btn-xs change-role-btn" data-uid="${escapeHtml(u.uid)}" data-target-role="admin">
+            Hacer Admin
+          </button>
+        </div>
+      </div>
+    `,
+      )
+      .join("");
+
+    // Attach role change listeners
+    usersContainer.querySelectorAll(".change-role-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const uid = btn.getAttribute("data-uid")!;
+        const targetRole = btn.getAttribute("data-target-role") as UserRole;
+        const currentUid = authStore.getState().user?.uid;
+        if (uid === currentUid && targetRole !== "admin") {
+          if (
+            !window.confirm("¿Seguro que quieres quitarte el rol de Administrador? Perderás el acceso a este panel.")
+          ) {
+            return;
+          }
+        } else if (targetRole === "admin") {
+          if (!window.confirm("¿Seguro que quieres otorgar permisos completos de Administrador a este usuario?")) {
+            return;
+          }
+        }
+
+        const originalText = btn.textContent || "";
+        btn.setAttribute("disabled", "true");
+        btn.textContent = "⏳...";
+        try {
+          await updateUserRole(db, uid, targetRole);
+          await loadUsersList();
+        } catch (err: any) {
+          alert("Error al cambiar el rol del usuario: " + (err?.message || err));
+          btn.removeAttribute("disabled");
+          btn.textContent = originalText;
+        }
+      });
+    });
+  }
+
+  function applyUserSearchFilter() {
+    const searchInput = document.getElementById("user-search-input") as HTMLInputElement | null;
+    const query = searchInput?.value.toLowerCase().trim() || "";
+    if (!query) {
+      renderUsersList(allUsersCache);
+      return;
+    }
+    const filtered = allUsersCache.filter(
+      (u) =>
+        u.displayName?.toLowerCase().includes(query) ||
+        u.email?.toLowerCase().includes(query) ||
+        u.role?.toLowerCase().includes(query),
+    );
+    renderUsersList(filtered);
+  }
+
   async function loadUsersList() {
     const usersContainer = document.getElementById("admin-users-list");
     if (!usersContainer) return;
 
     try {
-      const users = await getAllUsers(db);
-      if (users.length === 0) {
+      allUsersCache = await getAllUsers(db);
+      if (allUsersCache.length === 0) {
         usersContainer.innerHTML =
           '<p class="text-muted empty-state">No hay usuarios registrados en la base de datos.</p>';
         return;
       }
-
-      function renderUsers(filteredUsers: typeof users) {
-        if (!usersContainer) return;
-        usersContainer.innerHTML = filteredUsers
-          .map(
-            (u) => `
-          <div class="user-row-card" data-user-uid="${u.uid}">
-            <div class="user-info-group">
-              <div class="user-avatar-circle">
-                ${u.photoURL ? `<img src="${u.photoURL}" alt="${u.displayName}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" />` : "👤"}
-              </div>
-              <div class="user-details">
-                <span class="user-name">${u.displayName || "Usuario sin nombre"}</span>
-                <span class="user-email">${u.email}</span>
-              </div>
-            </div>
-            <div class="user-actions-group">
-              <span class="badge ${u.role === "admin" ? "badge-admin" : u.role === "manager" ? "badge-primary" : "badge-secondary"}">
-                ${u.role ? u.role.toUpperCase() : "USER"}
-              </span>
-              <button type="button" class="btn btn-outline-primary btn-xs change-role-btn" data-uid="${u.uid}" data-target-role="manager">
-                Hacer Manager
-              </button>
-              <button type="button" class="btn btn-secondary btn-xs change-role-btn" data-uid="${u.uid}" data-target-role="user">
-                Usuario Normal
-              </button>
-              <button type="button" class="btn btn-danger btn-xs change-role-btn" data-uid="${u.uid}" data-target-role="admin">
-                Hacer Admin
-              </button>
-            </div>
-          </div>
-        `,
-          )
-          .join("");
-
-        // Attach role change listeners
-        usersContainer.querySelectorAll(".change-role-btn").forEach((btn) => {
-          btn.addEventListener("click", async () => {
-            const uid = btn.getAttribute("data-uid")!;
-            const targetRole = btn.getAttribute("data-target-role") as UserRole;
-            btn.setAttribute("disabled", "true");
-            await updateUserRole(db, uid, targetRole);
-            loadUsersList();
-          });
-        });
-      }
-
-      renderUsers(users);
-
-      // Search filter
-      const searchInput = document.getElementById("user-search-input") as HTMLInputElement;
-      searchInput?.addEventListener("input", () => {
-        const query = searchInput.value.toLowerCase().trim();
-        const filtered = users.filter(
-          (u) =>
-            u.displayName?.toLowerCase().includes(query) ||
-            u.email?.toLowerCase().includes(query) ||
-            u.role?.toLowerCase().includes(query),
-        );
-        renderUsers(filtered);
-      });
+      applyUserSearchFilter();
     } catch {
       usersContainer.innerHTML = '<p class="text-muted empty-state">Error cargando usuarios.</p>';
     }
   }
 
+  document.getElementById("user-search-input")?.addEventListener("input", applyUserSearchFilter);
   document.getElementById("refresh-users-btn")?.addEventListener("click", loadUsersList);
+  document.getElementById("refresh-moderation-btn")?.addEventListener("click", loadAdminData);
+  document.getElementById("refresh-payments-btn")?.addEventListener("click", loadHonorPayments);
+  document.getElementById("payment-status-filter")?.addEventListener("change", loadHonorPayments);
+  document.getElementById("export-payments-btn")?.addEventListener("click", exportHonorPaymentsCsv);
 
-  // Initial load
-  loadAdminData();
-  loadUsersList();
+  // Carga autenticada y perezosa (lazy): esperar a que authStore resuelva y solo consultar si el usuario es Admin.
+  let loadedForAdminUid: string | null = null;
+  authStore.subscribe(({ user, role, loading }) => {
+    if (loading || !user || !can(role, PERMISSIONS.VIEW_ADMIN_PANEL)) {
+      if (!loading && (!user || !can(role, PERMISSIONS.VIEW_ADMIN_PANEL))) {
+        adminSessionActive = false;
+        loadedForAdminUid = null;
+      }
+      return;
+    }
+    adminSessionActive = true;
+    if (loadedForAdminUid === user.uid) return;
+    loadedForAdminUid = user.uid;
+    loadAdminData();
+    const activeTab = document.querySelector(".admin-tab-btn.active")?.getAttribute("data-tab") || "moderation";
+    if (activeTab !== "moderation") {
+      onTabActivated(activeTab);
+    }
+  });
 </script>

@@ -141,7 +141,6 @@ function parseEntry(row: any): HonorSpotEntry | null {
   }
 }
 
-
 /**
  * Carga los puestos de una categoría concreta, ordenados por puja (rank determinista).
  * Retorna `[]` si D1 no está disponible o la tabla está vacía (Zero Fake Data: nunca inventa).
@@ -274,6 +273,154 @@ export interface RecordHonorBidParams {
   status: HonorBidStatus;
 }
 
+export interface HonorTransactionRecord {
+  id: string;
+  idempotencyKey: string;
+  category: HonorCategory;
+  serviceId: string;
+  mode: string;
+  amountEuros: number;
+  sponsorName: string;
+  sponsorMessage: string;
+  invoiceId: string;
+  status: HonorBidStatus;
+  createdAt: string;
+}
+
+export interface HonorAccountingSummary {
+  confirmedAmountEuros: number;
+  sandboxAmountEuros: number;
+  rejectedAmountEuros: number;
+  confirmedCount: number;
+  sandboxCount: number;
+  rejectedCount: number;
+  taxAmountEuros: number;
+}
+
+export interface HonorTransactionLedger {
+  transactions: HonorTransactionRecord[];
+  summary: HonorAccountingSummary;
+}
+
+interface HonorBidRow {
+  id: string;
+  idempotency_key: string;
+  category: string;
+  service_id: string;
+  mode: string;
+  amount_eur: number;
+  sponsor_name: string | null;
+  sponsor_message: string | null;
+  invoice_id: string | null;
+  status: string;
+  created_at: string;
+}
+
+interface HonorBidSummaryRow {
+  status: string;
+  count: number;
+  amount_eur: number;
+}
+
+/**
+ * Lee el libro contable de Honor para el panel administrativo.
+ * El listado es de solo lectura y no expone datos internos de Stripe.
+ */
+export async function listHonorTransactions(
+  db: any,
+  status: "all" | HonorBidStatus = "all",
+  limit: number = 100,
+): Promise<HonorTransactionLedger> {
+  const d1 = getD1Binding(db);
+  const emptySummary: HonorAccountingSummary = {
+    confirmedAmountEuros: 0,
+    sandboxAmountEuros: 0,
+    rejectedAmountEuros: 0,
+    confirmedCount: 0,
+    sandboxCount: 0,
+    rejectedCount: 0,
+    taxAmountEuros: 0,
+  };
+
+  if (!isD1Ready(d1)) return { transactions: [], summary: emptySummary };
+  if (!(await ensureHonorSchema(d1))) return { transactions: [], summary: emptySummary };
+
+  const safeLimit = Math.min(500, Math.max(1, Math.floor(limit)));
+  try {
+    const statement =
+      status === "all"
+        ? d1.prepare(
+            `SELECT id, idempotency_key, category, service_id, mode, amount_eur, sponsor_name,
+                    sponsor_message, invoice_id, status, created_at
+             FROM honor_bids
+             ORDER BY created_at DESC
+             LIMIT ?`,
+          )
+        : d1.prepare(
+            `SELECT id, idempotency_key, category, service_id, mode, amount_eur, sponsor_name,
+                    sponsor_message, invoice_id, status, created_at
+             FROM honor_bids
+             WHERE status = ?
+             ORDER BY created_at DESC
+             LIMIT ?`,
+          );
+
+    const bound = status === "all" ? statement.bind(safeLimit) : statement.bind(status, safeLimit);
+    const [result, summaryResult] = (await Promise.all([
+      bound.all(),
+      d1
+        .prepare(
+          `SELECT status, COUNT(*) AS count, COALESCE(SUM(amount_eur), 0) AS amount_eur
+         FROM honor_bids
+         GROUP BY status`,
+        )
+        .bind()
+        .all(),
+    ])) as [{ results?: HonorBidRow[] } | undefined, { results?: HonorBidSummaryRow[] } | undefined];
+    const rows = result?.results || [];
+
+    const transactions = rows.map((row): HonorTransactionRecord => ({
+      id: row.id,
+      idempotencyKey: row.idempotency_key,
+      category: row.category as HonorCategory,
+      serviceId: row.service_id,
+      mode: row.mode,
+      amountEuros: Number(row.amount_eur || 0),
+      sponsorName: row.sponsor_name || "",
+      sponsorMessage: row.sponsor_message || "",
+      invoiceId: row.invoice_id || "",
+      status: row.status as HonorBidStatus,
+      createdAt: row.created_at,
+    }));
+
+    const summary = (summaryResult?.results || []).reduce<HonorAccountingSummary>(
+      (acc, row) => {
+        if (row.status === "confirmed") {
+          acc.confirmedAmountEuros = Number(row.amount_eur || 0);
+          acc.confirmedCount = Number(row.count || 0);
+        } else if (row.status === "sandbox_recorded") {
+          acc.sandboxAmountEuros = Number(row.amount_eur || 0);
+          acc.sandboxCount = Number(row.count || 0);
+        } else if (row.status === "rejected") {
+          acc.rejectedAmountEuros = Number(row.amount_eur || 0);
+          acc.rejectedCount = Number(row.count || 0);
+        }
+        return acc;
+      },
+      { ...emptySummary },
+    );
+    summary.confirmedAmountEuros = Number(summary.confirmedAmountEuros.toFixed(2));
+    summary.sandboxAmountEuros = Number(summary.sandboxAmountEuros.toFixed(2));
+    summary.rejectedAmountEuros = Number(summary.rejectedAmountEuros.toFixed(2));
+    summary.taxAmountEuros = Number((summary.confirmedAmountEuros - summary.confirmedAmountEuros / 1.21).toFixed(2));
+
+    return { transactions, summary };
+  } catch (err) {
+    console.error("[HonorStore] Fallo al cargar el libro contable de Honor:", err);
+    return { transactions: [], summary: emptySummary };
+  }
+}
+
 /** Inserta (o actualiza) una fila del libro mayor de pujas. */
 export async function recordHonorBid(db: any, params: RecordHonorBidParams): Promise<boolean> {
   const d1 = getD1Binding(db);
@@ -309,6 +456,89 @@ export async function recordHonorBid(db: any, params: RecordHonorBidParams): Pro
     return true;
   } catch (err) {
     console.error("[HonorStore] Fallo al registrar la puja en el libro mayor:", err);
+    return false;
+  }
+}
+
+/**
+ * Confirma una puja y reescribe el podio en una única operación batch de D1.
+ * Evita el estado parcial en el que el podio cambia pero el ledger no queda confirmado.
+ */
+export async function replaceCategoryAndRecordConfirmedBid(
+  db: any,
+  category: HonorCategory,
+  entries: HonorSpotEntry[],
+  params: RecordHonorBidParams,
+): Promise<boolean> {
+  const d1 = getD1Binding(db);
+  if (!isD1Ready(d1) || typeof d1.batch !== "function") return false;
+  if (!(await ensureHonorSchema(d1))) return false;
+
+  const now = new Date().toISOString();
+  const ranked = rankHonorList(entries);
+  const statements: any[] = [d1.prepare(`DELETE FROM honor_spots WHERE category = ?`).bind(category)];
+
+  for (const entry of ranked) {
+    statements.push(
+      d1
+        .prepare(
+          `INSERT INTO honor_spots
+              (id, category, service_id, service_slug, position, current_bid_eur, sponsor_name, entry_json, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET
+               position = excluded.position,
+               current_bid_eur = excluded.current_bid_eur,
+               sponsor_name = excluded.sponsor_name,
+               entry_json = excluded.entry_json,
+               updated_at = excluded.updated_at`,
+        )
+        .bind(
+          entry.id,
+          category,
+          entry.serviceId,
+          entry.serviceSlug,
+          entry.position,
+          entry.currentBidEuros,
+          entry.sponsorName,
+          JSON.stringify(entry),
+          entry.nominatedAt || now,
+          now,
+        ),
+    );
+  }
+
+  statements.push(
+    d1
+      .prepare(
+        `INSERT INTO honor_bids
+            (id, idempotency_key, category, service_id, mode, amount_eur, sponsor_name, sponsor_message, invoice_id, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(idempotency_key) DO UPDATE SET
+             status = excluded.status,
+             amount_eur = excluded.amount_eur,
+             sponsor_message = excluded.sponsor_message,
+             invoice_id = excluded.invoice_id`,
+      )
+      .bind(
+        `bid_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+        params.idempotencyKey,
+        params.category,
+        params.serviceId,
+        params.mode,
+        Number(params.amountEuros.toFixed(2)),
+        params.sponsorName || null,
+        params.sponsorMessage || null,
+        params.invoiceId || null,
+        "confirmed",
+        now,
+      ),
+  );
+
+  try {
+    await d1.batch(statements);
+    return true;
+  } catch (err) {
+    console.error(`[HonorStore] No se pudo confirmar la puja y podio "${category}" de forma atómica:`, err);
     return false;
   }
 }
@@ -396,10 +626,7 @@ export async function applyConfirmedBid(db: any, params: ApplyConfirmedBidParams
     return outcome;
   }
 
-  const persisted = await replaceCategorySpots(db, params.category, outcome.result.updatedList);
-  if (!persisted) return { applied: false, error: "No se pudo persistir el podio en D1." };
-
-  await recordHonorBid(db, {
+  const persisted = await replaceCategoryAndRecordConfirmedBid(db, params.category, outcome.result.updatedList, {
     idempotencyKey: params.idempotencyKey,
     category: params.category,
     serviceId: params.service.id,
@@ -410,7 +637,7 @@ export async function applyConfirmedBid(db: any, params: ApplyConfirmedBidParams
     invoiceId: params.invoiceId,
     status: "confirmed",
   });
+  if (!persisted) return { applied: false, error: "No se pudo confirmar la puja y persistir el podio en D1." };
 
   return outcome;
 }
-

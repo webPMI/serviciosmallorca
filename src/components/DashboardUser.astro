@@ -1,9 +1,14 @@
 ---
+import { getLocaleFromUrl, getLangPrefix } from "../i18n";
+
 interface Props {
   translations: Record<string, string>;
 }
 
 const { translations } = Astro.props;
+const currentLocale = getLocaleFromUrl(Astro.url);
+const langPrefix = getLangPrefix(currentLocale);
+const basePrefix = langPrefix === "/" ? "/" : langPrefix;
 ---
 
 <div class="user-dashboard-container">
@@ -16,12 +21,18 @@ const { translations } = Astro.props;
       </p>
     </div>
     <div class="actions-group">
-      <a href="./servicios/nuevo" class="btn btn-primary btn-sm"
+      <a href={`${basePrefix}servicios/nuevo`} class="btn btn-primary btn-sm"
         >{translations["dashboard.publishCta"] || "➕ Publicar Negocio"}</a
       >
-      <a href="./servicios" class="btn btn-secondary btn-sm"
+      <a href={`${basePrefix}servicios`} class="btn btn-secondary btn-sm"
         >{translations["dashboard.exploreCta"] || "🔍 Explorar Servicios"}</a
       >
+      <a href={`${basePrefix}favoritos`} class="btn btn-secondary btn-sm">
+        ❤️ {translations["nav.favorites"] || "Mis Favoritos"}
+      </a>
+      <a href={`${basePrefix}profile`} class="btn btn-outline-primary btn-sm">
+        👤 {translations["nav.profile"] || "Mi Perfil"}
+      </a>
     </div>
   </div>
 
@@ -115,16 +126,16 @@ const { translations } = Astro.props;
     gap: var(--space-sm);
   }
 
-  .empty-state {
+  .user-dashboard-container :global(.empty-state) {
     font-style: italic;
     font-size: var(--font-size-xs);
   }
 
-  .user-item-card {
+  .user-dashboard-container :global(.user-item-card) {
     background: var(--color-surface);
     border: 1px solid var(--color-surface-border);
     border-radius: var(--border-radius-sm);
-    padding: var(--space-sm);
+    padding: var(--space-md);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -170,24 +181,52 @@ const { translations } = Astro.props;
 </style>
 
 <script>
-  import { auth, db } from "../lib/firebase";
+  import { db } from "../lib/firebase";
+  import { authStore } from "../lib/authStore";
   import { getUserClaims, getUserSubmissions } from "../lib/serviceActions";
 
-  async function loadUserData() {
-    auth.onAuthStateChanged(async (user) => {
-      if (!user) return;
+  function escapeHtml(val: unknown): string {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
 
-      // 1. Claims
-      const claims = await getUserClaims(db, user.uid);
-      const claimsContainer = document.getElementById("user-claims-list");
-      if (claimsContainer) {
+  function formatDate(ts: unknown): string {
+    if (!ts) return "";
+    let date: Date | null = null;
+    if (typeof (ts as any)?.toDate === "function") {
+      date = (ts as any).toDate();
+    } else if (typeof (ts as any)?.seconds === "number") {
+      date = new Date((ts as any).seconds * 1000);
+    } else if (typeof ts === "string" || typeof ts === "number") {
+      const parsed = new Date(ts);
+      if (!Number.isNaN(parsed.getTime())) date = parsed;
+    }
+    if (!date) return "";
+    return date.toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric" });
+  }
+
+  async function loadUserDataForUid(uid: string) {
+    const [claimsRes, subsRes] = await Promise.allSettled([getUserClaims(db, uid), getUserSubmissions(db, uid)]);
+
+    // 1. Claims
+    const claimsContainer = document.getElementById("user-claims-list");
+    if (claimsContainer) {
+      if (claimsRes.status === "rejected") {
+        claimsContainer.innerHTML =
+          '<p class="text-muted empty-state">No se pudieron cargar tus solicitudes. Inténtalo de nuevo.</p>';
+      } else {
+        const claims = claimsRes.value;
         const emptyMsg = claimsContainer.dataset.empty || "No claims found";
         const approvedLbl = claimsContainer.dataset.approved || "Approved";
         const pendingLbl = claimsContainer.dataset.pending || "Pending";
         const rejectedLbl = claimsContainer.dataset.rejected || "Rejected";
 
         if (claims.length === 0) {
-          claimsContainer.innerHTML = `<p class="text-muted empty-state">${emptyMsg}</p>`;
+          claimsContainer.innerHTML = `<p class="text-muted empty-state">${escapeHtml(emptyMsg)}</p>`;
         } else {
           claimsContainer.innerHTML = claims
             .map((c) => {
@@ -195,31 +234,42 @@ const { translations } = Astro.props;
                 c.status === "approved" ? approvedLbl : c.status === "pending" ? pendingLbl : rejectedLbl;
               const badgeClass =
                 c.status === "approved" ? "badge-primary" : c.status === "pending" ? "badge-accent" : "badge-secondary";
+              const dateStr = formatDate(c.createdAt);
+              const reasonHtml =
+                c.status === "rejected" && c.decisionNotes
+                  ? `<div style="font-size: 0.78rem; color: var(--color-danger, #ef4444); margin-top: 0.25rem;"><strong>Motivo:</strong> ${escapeHtml(c.decisionNotes)}</div>`
+                  : "";
               return `
                   <div class="user-item-card">
                     <div>
-                      <strong>${c.serviceName}</strong>
-                      <div class="text-muted" style="font-size: 0.75rem;">ID: ${c.serviceId}</div>
+                      <strong>${escapeHtml(c.serviceName)}</strong>
+                      <div class="text-muted" style="font-size: 0.75rem;">ID: ${escapeHtml(c.serviceId)}${dateStr ? ` · 📅 ${escapeHtml(dateStr)}` : ""}</div>
+                      ${reasonHtml}
                     </div>
-                    <span class="badge ${badgeClass}">${statusLabel.toUpperCase()}</span>
+                    <span class="badge ${badgeClass}">${escapeHtml(statusLabel.toUpperCase())}</span>
                   </div>
                 `;
             })
             .join("");
         }
       }
+    }
 
-      // 2. Submissions
-      const submissions = await getUserSubmissions(db, user.uid);
-      const subsContainer = document.getElementById("user-subs-list");
-      if (subsContainer) {
+    // 2. Submissions
+    const subsContainer = document.getElementById("user-subs-list");
+    if (subsContainer) {
+      if (subsRes.status === "rejected") {
+        subsContainer.innerHTML =
+          '<p class="text-muted empty-state">No se pudieron cargar tus propuestas. Inténtalo de nuevo.</p>';
+      } else {
+        const submissions = subsRes.value;
         const emptySubsMsg = subsContainer.dataset.empty || "No submissions found";
         const approvedLbl = subsContainer.dataset.approved || "Approved";
         const pendingLbl = subsContainer.dataset.pending || "Pending";
         const rejectedLbl = subsContainer.dataset.rejected || "Rejected";
 
         if (submissions.length === 0) {
-          subsContainer.innerHTML = `<p class="text-muted empty-state">${emptySubsMsg}</p>`;
+          subsContainer.innerHTML = `<p class="text-muted empty-state">${escapeHtml(emptySubsMsg)}</p>`;
         } else {
           subsContainer.innerHTML = submissions
             .map((s) => {
@@ -227,21 +277,33 @@ const { translations } = Astro.props;
                 s.status === "approved" ? approvedLbl : s.status === "pending" ? pendingLbl : rejectedLbl;
               const badgeClass =
                 s.status === "approved" ? "badge-primary" : s.status === "pending" ? "badge-accent" : "badge-secondary";
+              const dateStr = formatDate(s.createdAt);
+              const reasonHtml =
+                s.status === "rejected" && s.decisionNotes
+                  ? `<div style="font-size: 0.78rem; color: var(--color-danger, #ef4444); margin-top: 0.25rem;"><strong>Motivo:</strong> ${escapeHtml(s.decisionNotes)}</div>`
+                  : "";
               return `
                   <div class="user-item-card">
                     <div>
-                      <strong>${s.name}</strong>
-                      <div class="text-muted" style="font-size: 0.75rem;">${s.category} · 📍 ${s.zone}</div>
+                      <strong>${escapeHtml(s.name)}</strong>
+                      <div class="text-muted" style="font-size: 0.75rem;">${escapeHtml(s.category)} · 📍 ${escapeHtml(s.zone)}${dateStr ? ` · 📅 ${escapeHtml(dateStr)}` : ""}</div>
+                      ${reasonHtml}
                     </div>
-                    <span class="badge ${badgeClass}">${statusLabel.toUpperCase()}</span>
+                    <span class="badge ${badgeClass}">${escapeHtml(statusLabel.toUpperCase())}</span>
                   </div>
                 `;
             })
             .join("");
         }
       }
-    });
+    }
   }
 
-  loadUserData();
+  let loadedUid: string | null = null;
+  authStore.subscribe(({ user, loading }) => {
+    if (loading || !user) return;
+    if (loadedUid === user.uid) return;
+    loadedUid = user.uid;
+    loadUserDataForUid(user.uid);
+  });
 </script>

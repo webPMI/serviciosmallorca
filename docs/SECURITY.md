@@ -39,6 +39,15 @@ Las reglas de Firestore (`firestore.rules`) constituyen la primera línea de def
 - **Autenticación e Integridad:** Las reseñas requieren `authorUid == request.auth.uid` y validación de rango numérico estricto (`rating >= 1 && rating <= 5`).
 - **Anti-Spam en Reportes:** Requiere validación de estructura de claves mínimas obligatorias y control de longitud.
 
+### 2.4 Foro Comunitario (`forum_topics`, `forum_replies`, `forum_reports`)
+
+- **Anti-XSS en cliente:** Todo campo renderizado por el foro (`title`, `content`, `authorName`, `authorAvatar`, `content` de replies) pasa por `escapeHtml`/`renderForumAvatar` (`src/lib/forumUi.ts`) antes de `innerHTML`; los avatares solo admiten URLs `https://` o emoji.
+- **Create validado:** `hasOnly()` con whitelist de campos, contadores inicializados a `0`, `likedUsers` vacío, `authorUid == request.auth.uid`, longitudes acotadas (`title 5..150`, `content 15..10000`, reply `content 1..5000`) y categoría dentro de la taxonomía cerrada (`isForumCategory`).
+- **Contadores y likes a prueba de manipulación:** `likesCount == likedUsers.size()` en todo momento; solo se permite añadir/quitar el propio `request.auth.uid`; `repliesCount` solo transiciona `±1`. No existe forma de fijar contadores arbitrarios.
+- **Edición y borrado:** solo el autor puede editar (`title`, `content`, `category` en topics; `content` en replies) o borrar su contenido; borrar un reply decrementa `repliesCount` del tema padre.
+- **Reportes ciudadanos (`forum_reports`):** create requiere `reporterUid == request.auth.uid`, `status == 'pending'`, `reason` dentro del enum (`spam|offensive|misinformation|other`) y exactamente un objetivo (`topicId` o `replyId`); lectura limitada a admin o al propio reportero; resolución exclusiva de admin desde el panel de moderación.
+- **Anti-abuso en cliente:** rate limiting por uid (`checkRateLimit` de `managerSecurityEngine`): 5 temas/h, 30 respuestas/h, 30 ediciones/h, 10 reportes/h; errores reportados a telemetría D1 vía `reportClientFailure` (GR-15).
+
 ---
 
 ## 3. Seguridad de Autenticación y Cuentas

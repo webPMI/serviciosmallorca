@@ -69,5 +69,17 @@
   "500.retry": "Reintentar ahora",
   "500.backHome": "Volver al Inicio",
   "500.exploreServices": "Explorar Servicios",
-  "nav.section.explore": "Explorar"
+  "nav.section.explore": "Explorar",
+  "admin.payments.tab": "Pagos y Contabilidad",
+  "admin.payments.summary": "Resumen contable",
+  "admin.payments.confirmed": "Confirmado",
+  "admin.payments.sandbox": "Sandbox registrado",
+  "admin.payments.rejected": "Rechazado",
+  "admin.payments.tax": "IVA estimado (21%)",
+  "admin.payments.title": "Pagos y facturas del Cuadro de Honor",
+  "admin.payments.loading": "Cargando operaciones...",
+  "admin.payments.filter": "Filtrar operaciones",
+  "admin.payments.all": "Todas",
+  "admin.payments.refresh": "Actualizar",
+  "admin.payments.export": "Exportar CSV"
 }

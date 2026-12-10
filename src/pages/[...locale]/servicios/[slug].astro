@@ -34,7 +34,11 @@ import BusinessJoinBanner from "../../../components/BusinessJoinBanner.astro";
 
 import { getServiceById } from "../../../data/services";
 import { db, isFirebaseConfigured } from "../../../lib/firebase";
-import { resolveServiceWithOverrides } from "../../../lib/serviceOverrides";
+import {
+  resolveServiceWithOverrides,
+  getServiceOverride,
+  buildServiceItemFromOverride,
+} from "../../../lib/serviceOverrides";
 import { CATEGORIES } from "../../../data/categories";
 import { MALLORCA_ZONES } from "../../../data/zones";
 import { BLOG_POSTS } from "../../../data/posts";
@@ -53,15 +57,24 @@ const prefix = getLangPrefix(locale);
 const { slug } = Astro.params;
 const rawService = slug ? getServiceById(slug) : undefined;
 
-if (!rawService) {
-  return Astro.redirect(`${prefix}servicios`);
+let service = rawService;
+if (rawService) {
+  service = isFirebaseConfigured && db && slug ? await resolveServiceWithOverrides(db, slug, rawService) : rawService;
+} else if (isFirebaseConfigured && db && slug) {
+  try {
+    const dynamicOverride = await Promise.race([
+      getServiceOverride(db, slug),
+      new Promise<null>((res) => setTimeout(() => res(null), 900)),
+    ]);
+    service = buildServiceItemFromOverride(slug, dynamicOverride) ?? undefined;
+  } catch {
+    service = undefined;
+  }
 }
 
-// ── Merge dinámico SSR de Overrides (P1-3 · P2-1) ──
-// Permite que modificaciones del titular (teléfono, horario, descripción i18n, estado, fotos)
-// se rendericen directamente en el HTML inicial para usuarios sin JS y motores de búsqueda (SEO/GEO).
-const service =
-  isFirebaseConfigured && db && slug ? await resolveServiceWithOverrides(db, slug, rawService) : rawService;
+if (!service) {
+  return Astro.redirect(`${prefix}servicios`);
+}
 
 const category = CATEGORIES.find((c) => c.id === service.category);
 const zone = MALLORCA_ZONES.find((z) => z.id === service.zone);

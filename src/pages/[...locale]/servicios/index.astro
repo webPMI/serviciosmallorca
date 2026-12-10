@@ -8,6 +8,10 @@ import BusinessJoinBanner from "../../../components/BusinessJoinBanner.astro";
 import { getActiveCategories, CATEGORIES } from "../../../data/categories";
 import { MALLORCA_ZONES } from "../../../data/zones";
 import { SERVICES, getFeaturedServices } from "../../../data/services";
+import { db, isFirebaseConfigured } from "../../../lib/firebase";
+import { loadAllServicesWithOverrides } from "../../../lib/serviceOverrides";
+import { loadAllHonorSpots } from "../../../lib/honorBoardStore";
+import { getD1Binding } from "../../../lib/d1Logger";
 import { getTopRankedServices } from "../../../lib/topEngine";
 import { pickDirectoryFeatured, shouldShowFeaturedServices, pinServiceFirst } from "../../../lib/directoryFeatured";
 import {
@@ -26,11 +30,25 @@ const locale = getLocaleFromUrl(Astro.url) as Locale;
 const translations = await loadTranslations(locale);
 const prefix = getLangPrefix(locale);
 
-const activeCategories = getActiveCategories(SERVICES);
+const ALL_SERVICES = isFirebaseConfigured && db ? await loadAllServicesWithOverrides(db, SERVICES) : SERVICES;
+
+// Mapa de posiciones activas en el Cuadro de Honor (D1) para sincronizar badges en el directorio
+const honorCatalog = await loadAllHonorSpots(getD1Binding((Astro as any).locals));
+const honorPositionMap = new Map<string, { position: number; bidEuros: number }>();
+for (const spots of Object.values(honorCatalog)) {
+  for (const spot of spots) {
+    const prev = honorPositionMap.get(spot.serviceSlug);
+    if (!prev || spot.position < prev.position) {
+      honorPositionMap.set(spot.serviceSlug, { position: spot.position, bidEuros: spot.currentBidEuros });
+    }
+  }
+}
+
+const activeCategories = getActiveCategories(ALL_SERVICES);
 
 // Count active services per category
 const categoryCountMap = new Map<string, number>();
-SERVICES.filter((s) => s.status !== "permanently_closed").forEach((s) => {
+ALL_SERVICES.filter((s) => s.status !== "permanently_closed").forEach((s) => {
   if (s.category) categoryCountMap.set(s.category, (categoryCountMap.get(s.category) || 0) + 1);
   if (s.secondaryCategories && Array.isArray(s.secondaryCategories)) {
     s.secondaryCategories.forEach((sec) => categoryCountMap.set(sec, (categoryCountMap.get(sec) || 0) + 1));
@@ -60,7 +78,7 @@ for (const cat of CATEGORIES) {
 }
 
 // Filter services for initial SSR
-const initialFilteredServices = SERVICES.filter((service) => {
+const initialFilteredServices = ALL_SERVICES.filter((service) => {
   if (selectedCategory && service.category !== selectedCategory) {
     return false;
   }
@@ -189,16 +207,21 @@ const showFeaturedServices = shouldShowFeaturedServices(
           </div>
 
           <div class="services-swipe-track">
-            {featuredForDirectory.map((service) => (
-              <div class="swipe-card-item">
-                <ServiceCard
-                  service={service}
-                  currentLocale={locale}
-                  getLangPrefix={getLangPrefix}
-                  translations={translations}
-                />
-              </div>
-            ))}
+            {featuredForDirectory.map((service) => {
+              const honorInfo = honorPositionMap.get(service.slug);
+              return (
+                <div class="swipe-card-item">
+                  <ServiceCard
+                    service={service}
+                    currentLocale={locale}
+                    getLangPrefix={getLangPrefix}
+                    translations={translations}
+                    honorPosition={honorInfo?.position}
+                    honorBidEuros={honorInfo?.bidEuros}
+                  />
+                </div>
+              );
+            })}
           </div>
         </section>
       )
@@ -330,7 +353,10 @@ const showFeaturedServices = shouldShowFeaturedServices(
     <!-- Category Quick Filter Pills (Only active categories) -->
     {
       activeCategories.length > 0 && (
-        <section class="category-pills-section" aria-label={translations["services.allCategories"] || "Filtro rápido por categoría"}>
+        <section
+          class="category-pills-section"
+          aria-label={translations["services.allCategories"] || "Filtro rápido por categoría"}
+        >
           <div class="category-pills-header">
             <div class="category-pills-title-group">
               <span class="category-pills-icon">🧭</span>
@@ -364,7 +390,9 @@ const showFeaturedServices = shouldShowFeaturedServices(
                 data-text-expand={translations["services.pills.viewAll"] || "Ver todas"}
                 data-text-collapse={translations["services.pills.viewLess"] || "Ver menos"}
               >
-                <span class="toggle-btn-text">{translations["services.pills.viewAll"] || "Ver todas"} ({activeCategories.length})</span>
+                <span class="toggle-btn-text">
+                  {translations["services.pills.viewAll"] || "Ver todas"} ({activeCategories.length})
+                </span>
                 <span class="toggle-btn-icon">▾</span>
               </button>
             </div>
@@ -400,7 +428,7 @@ const showFeaturedServices = shouldShowFeaturedServices(
           {translations["services.results.showing"] || "Mostrando"}
           <strong id="results-count-display">{directory.totalItems}</strong>
           {translations["services.results.of"] || "de"}
-          {SERVICES.filter((s) => s.status !== "permanently_closed").length}
+          {ALL_SERVICES.filter((s) => s.status !== "permanently_closed").length}
           {translations["services.results.label"] || "servicios"}
         </span>
       </div>
@@ -504,6 +532,7 @@ const showFeaturedServices = shouldShowFeaturedServices(
             .join(" ")
             .toLowerCase();
 
+          const honorInfo = honorPositionMap.get(service.slug);
           return (
             <div
               class="service-item-wrapper"
@@ -526,6 +555,8 @@ const showFeaturedServices = shouldShowFeaturedServices(
                 currentLocale={locale}
                 getLangPrefix={getLangPrefix}
                 translations={translations}
+                honorPosition={honorInfo?.position}
+                honorBidEuros={honorInfo?.bidEuros}
               />
             </div>
           );

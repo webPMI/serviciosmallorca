@@ -63,7 +63,7 @@ describe("🏆 CUADRO DE HONOR — TESTING DE PRESIÓN ADVERSARIA Y DESPLAZAMIEN
 
       // Paso 1: Lista vacía. Usuario A puja 1.00€
       const subA: HonorBidSubmission = {
-        serviceId: "forn-sant-francesc-inca",
+        serviceId: `forn-sant-francesc-inca`,
         sponsorName: "Usuario A (Vecino de Inca)",
         bidAmountEuros: 1.0,
       };
@@ -86,13 +86,11 @@ describe("🏆 CUADRO DE HONOR — TESTING DE PRESIÓN ADVERSARIA Y DESPLAZAMIEN
       expect(res2.success).toBe(true);
       expect(res2.newPosition).toBe(1);
       expect(res2.tier).toBe("DIAMOND");
-      expect(res2.updatedList.length).toBe(2);
+      expect(res2.updatedList.length).toBe(1);
       expect(res2.updatedList[0].sponsorName).toBe("Usuario B (Gourmet Palma)");
       expect(res2.updatedList[0].position).toBe(1);
-      // Usuario A baja al puesto #2 (Oro)
-      expect(res2.updatedList[1].sponsorName).toBe("Usuario A (Vecino de Inca)");
-      expect(res2.updatedList[1].position).toBe(2);
-      expect(getHonorTier(res2.updatedList[1].position)).toBe("GOLD");
+      expect(res2.updatedList[0].sponsorName).toBe("Usuario B (Gourmet Palma)");
+      expect(res2.updatedList[0].position).toBe(1);
       currentList = res2.updatedList;
 
       // Paso 3: Usuario C puja 3.00€ (2€ + 1€)
@@ -105,14 +103,10 @@ describe("🏆 CUADRO DE HONOR — TESTING DE PRESIÓN ADVERSARIA Y DESPLAZAMIEN
       expect(res3.success).toBe(true);
       expect(res3.newPosition).toBe(1);
       expect(res3.tier).toBe("DIAMOND");
-      expect(res3.updatedList.length).toBe(3);
+      expect(res3.updatedList.length).toBe(1);
       expect(res3.updatedList[0].sponsorName).toBe("Usuario C (Asociación Km0)");
-      expect(res3.updatedList[1].sponsorName).toBe("Usuario B (Gourmet Palma)");
-      expect(res3.updatedList[1].position).toBe(2);
-      expect(getHonorTier(2)).toBe("GOLD");
-      expect(res3.updatedList[2].sponsorName).toBe("Usuario A (Vecino de Inca)");
-      expect(res3.updatedList[2].position).toBe(3);
-      expect(getHonorTier(3)).toBe("SILVER");
+      expect(res3.updatedList[0].position).toBe(1);
+      expect(getHonorTier(1)).toBe("DIAMOND");
     });
 
     it("debe ejecutar el Efecto '50k + 1' en una cola con cientos de participantes", () => {
@@ -121,9 +115,9 @@ describe("🏆 CUADRO DE HONOR — TESTING DE PRESIÓN ADVERSARIA Y DESPLAZAMIEN
       heavyQueue.push({
         id: "spot-leader-50k",
         position: 1,
-        serviceId: "forn-sant-francesc-inca",
-        serviceName: "Forn Sant Francesc Inca",
-        serviceSlug: "forn-sant-francesc-inca",
+        serviceId: "lider-historico-50k",
+        serviceName: "Negocio Líder Histórico",
+        serviceSlug: "lider-historico-50k",
         category: "gastronomia-restaurantes",
         zone: "inca",
         honorTitle: { es: "Líder Histórico", en: "Leader", ca: "Líder", de: "Leader" },
@@ -138,9 +132,9 @@ describe("🏆 CUADRO DE HONOR — TESTING DE PRESIÓN ADVERSARIA Y DESPLAZAMIEN
         heavyQueue.push({
           id: `spot-historic-${i}`,
           position: i,
-          serviceId: "forn-sant-francesc-inca",
-          serviceName: "Forn Sant Francesc Inca",
-          serviceSlug: "forn-sant-francesc-inca",
+          serviceId: `historico-${i}`,
+          serviceName: `Negocio Histórico ${i}`,
+          serviceSlug: `negocio-historico-${i}`,
           category: "gastronomia-restaurantes",
           zone: "inca",
           honorTitle: { es: `Puesto ${i}`, en: `Spot ${i}`, ca: `Lloc ${i}`, de: `Platz ${i}` },
@@ -353,9 +347,9 @@ describe("🏆 CUADRO DE HONOR — TESTING DE PRESIÓN ADVERSARIA Y DESPLAZAMIEN
       const massiveList: HonorSpotEntry[] = Array.from({ length: 10000 }, (_, i) => ({
         id: `spot-bulk-${i}`,
         position: i + 1,
-        serviceId: "forn-sant-francesc-inca",
-        serviceName: "Forn Sant Francesc Inca",
-        serviceSlug: "forn-sant-francesc-inca",
+        serviceId: `negocio-masivo-${i}`,
+        serviceName: `Negocio Masivo ${i}`,
+        serviceSlug: `negocio-masivo-${i}`,
         category: "gastronomia-restaurantes",
         zone: "inca",
         honorTitle: { es: `Puesto ${i + 1}`, en: `Spot ${i + 1}`, ca: `Lloc ${i + 1}`, de: `Platz ${i + 1}` },

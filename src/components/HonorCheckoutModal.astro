@@ -5,6 +5,8 @@ import type { HonorCategory } from "../lib/honorBoardEngine";
 import { HONOR_LISTS } from "../lib/honorBoardEngine";
 import { isPaymentsLiveMode } from "../lib/paymentSecurityEngine";
 import { PUBLIC_SERVICES } from "../data/services";
+import { db, isFirebaseConfigured } from "../lib/firebase";
+import { loadAllServicesWithOverrides } from "../lib/serviceOverrides";
 
 interface Props {
   locale?: Locale;
@@ -28,7 +30,9 @@ const {
 
 const prefix = getLangPrefix(locale);
 const isLive = isPaymentsLiveMode();
-const verifiedBusinesses = PUBLIC_SERVICES.filter((s) => (s.confidenceScore ?? 0) >= 80 && s.status === "open");
+const allModalServices =
+  isFirebaseConfigured && db ? await loadAllServicesWithOverrides(db, PUBLIC_SERVICES) : PUBLIC_SERVICES;
+const verifiedBusinesses = allModalServices.filter((s) => (s.confidenceScore ?? 0) >= 80 && s.status === "open");
 
 const honorListsData = JSON.stringify(
   HONOR_LISTS.map((l) => ({
@@ -154,9 +158,7 @@ const verifiedBusinessesData = JSON.stringify(
         <span class="auth-icon">✅</span>
         <span class="auth-label">{translations["honor.modal.userLoggedInAs"] || "👤 Usuario Identificado:"}</span>
         <strong id="owner-auth-user-display" class="auth-username"></strong>
-        <span class="auth-sync-pill" style="margin-left: auto; font-size: 0.72rem; color: #10b981; font-weight: 600;"
-          >🔒 Sincronizado con tu perfil</span
-        >
+        <span class="auth-sync-pill" style="margin-left: auto; font-size: 0.72rem;">🔒 Sincronizado con tu perfil</span>
       </div>
 
       <!-- Selected Business Display Card -->
@@ -710,7 +712,7 @@ const verifiedBusinessesData = JSON.stringify(
 
   .step-badge.done .step-num {
     background: var(--color-success);
-    color: #fff;
+    color: var(--color-white);
   }
 
   .step-arrow {
@@ -1505,7 +1507,7 @@ const verifiedBusinessesData = JSON.stringify(
     margin-top: 2px;
     width: 16px;
     height: 16px;
-    accent-color: #ffd700;
+    accent-color: var(--color-accent);
     flex-shrink: 0;
     cursor: pointer;
   }
@@ -1515,19 +1517,19 @@ const verifiedBusinessesData = JSON.stringify(
   }
 
   .legal-gold-link {
-    color: #ffd700;
+    color: var(--color-accent);
     text-decoration: underline;
     font-weight: 600;
   }
 
   .legal-gold-link:hover {
-    color: #fff;
+    color: var(--color-white);
   }
 
   .checkout-legal-alert {
     background: rgba(239, 68, 68, 0.15);
-    border: 1px solid #ef4444;
-    color: #fca5a5;
+    border: 1px solid var(--color-danger);
+    color: var(--color-danger-light);
     padding: 8px 12px;
     border-radius: 6px;
     font-size: 0.78rem;
@@ -1547,7 +1549,7 @@ const verifiedBusinessesData = JSON.stringify(
   import { trackPurchase } from "../lib/conversionTracking";
 
   function initHonorCheckoutClient() {
-    const modal = document.getElementById("honor-checkout-modal");
+    const modalElement = document.getElementById("honor-checkout-modal");
     const closeBtn = document.getElementById("close-honor-modal-btn");
 
     // Panes
@@ -1628,7 +1630,8 @@ const verifiedBusinessesData = JSON.stringify(
     const receiptB2BInfo = document.getElementById("receipt-b2b-info");
     const receiptPrintBtn = document.getElementById("receipt-print-btn");
 
-    if (!modal || !amountInput) return;
+    if (!modalElement || !amountInput) return;
+    const checkoutModal: HTMLElement = modalElement;
 
     // Helper: Save current checkout configuration as draft (Abandoned Cart Protection)
     function saveCurrentDraft() {
@@ -1658,7 +1661,7 @@ const verifiedBusinessesData = JSON.stringify(
     }
 
     // Auth Gate Button Redirects with returnUrl
-    const currentPrefix = modal.getAttribute("data-prefix") || "/es/";
+    const currentPrefix = checkoutModal.getAttribute("data-prefix") || "/es/";
 
     authGateLogin?.addEventListener("click", () => {
       saveCurrentDraft();
@@ -1686,22 +1689,22 @@ const verifiedBusinessesData = JSON.stringify(
         if (isOwnerMode) {
           if (authGateTitle) {
             authGateTitle.textContent =
-              modal.getAttribute("data-i18n-owner-auth-title") || "Identificación de Titular Requerida";
+              checkoutModal.getAttribute("data-i18n-owner-auth-title") || "Identificación de Titular Requerida";
           }
           if (authGateDesc) {
             authGateDesc.textContent =
-              modal.getAttribute("data-i18n-owner-auth-desc") ||
+              checkoutModal.getAttribute("data-i18n-owner-auth-desc") ||
               "Para pujar oficialmente en nombre de este comercio y vincularlo a tu panel de control, debes iniciar sesión o registrarte como titular.";
           }
         } else {
           if (authGateTitle) {
             authGateTitle.textContent =
-              modal.getAttribute("data-i18n-auth-required-title") ||
+              checkoutModal.getAttribute("data-i18n-auth-required-title") ||
               "Identificación Requerida para Confirmar la Aportación";
           }
           if (authGateDesc) {
             authGateDesc.textContent =
-              modal.getAttribute("data-i18n-auth-required-desc") ||
+              checkoutModal.getAttribute("data-i18n-auth-required-desc") ||
               "Para registrar tu aportación, asociar la factura oficial con 21% de IVA a tu perfil privado y gestionar todas tus compras y trámites, inicia sesión o crea una cuenta gratuita.";
           }
         }
@@ -1719,7 +1722,7 @@ const verifiedBusinessesData = JSON.stringify(
         }
         if (btnNextStep1Text) {
           btnNextStep1Text.textContent =
-            modal.getAttribute("data-i18n-continue-step2") || "Continuar al Importe & Pago SSL →";
+            checkoutModal.getAttribute("data-i18n-continue-step2") || "Continuar al Importe & Pago SSL →";
         }
         if (nameInput && (!nameInput.value || nameInput.value === "Vecino de Mallorca")) {
           nameInput.value = user.displayName || user.email?.split("@")[0] || "Vecino de Mallorca";
@@ -1747,9 +1750,9 @@ const verifiedBusinessesData = JSON.stringify(
       score: number;
     }
 
-    const honorLists: HonorListItem[] = JSON.parse(modal.getAttribute("data-honor-lists") || "[]");
-    const allBusinesses: BizItem[] = JSON.parse(modal.getAttribute("data-verified-businesses") || "[]");
-    let currentCategoryId = modal.getAttribute("data-default-category") || "elite-general";
+    const honorLists: HonorListItem[] = JSON.parse(checkoutModal.getAttribute("data-honor-lists") || "[]");
+    const allBusinesses: BizItem[] = JSON.parse(checkoutModal.getAttribute("data-verified-businesses") || "[]");
+    let currentCategoryId = checkoutModal.getAttribute("data-default-category") || "elite-general";
 
     const inputSearchBiz = document.getElementById("input-search-biz") as HTMLInputElement | null;
     const bizSearchResultsList = document.getElementById("biz-search-results-list");
@@ -1849,7 +1852,7 @@ const verifiedBusinessesData = JSON.stringify(
       if (modeInput) modeInput.value = "community_boost";
       if (btnSubmitText) {
         btnSubmitText.textContent =
-          modal.getAttribute("data-i18n-submit-community") || "⚡ Completar Aportación & Aupar al Podio";
+          checkoutModal.getAttribute("data-i18n-submit-community") || "⚡ Completar Aportación & Aupar al Podio";
       }
       updateAuthModeView();
     });
@@ -1862,7 +1865,7 @@ const verifiedBusinessesData = JSON.stringify(
       if (modeInput) modeInput.value = "owner_bid";
       if (btnSubmitText) {
         btnSubmitText.textContent =
-          modal.getAttribute("data-i18n-submit-owner") || "👑 Pujar Récord & Tomar el Puesto #1";
+          checkoutModal.getAttribute("data-i18n-submit-owner") || "👑 Pujar Récord & Tomar el Puesto #1";
       }
       updateAuthModeView();
     });
@@ -1887,7 +1890,7 @@ const verifiedBusinessesData = JSON.stringify(
         }
         if (collisionMsgText) {
           const tpl =
-            modal.getAttribute("data-i18n-min-required-alert") ||
+            checkoutModal.getAttribute("data-i18n-min-required-alert") ||
             "⚠️ Importe inferior al mínimo requerido ({price}€). Debe superar el récord en +1€";
           collisionMsgText.textContent = tpl.replace("{price}", minRequired.toFixed(2));
         }
@@ -1898,7 +1901,7 @@ const verifiedBusinessesData = JSON.stringify(
         }
         if (collisionMsgText) {
           collisionMsgText.textContent =
-            modal.getAttribute("data-i18n-collision-ok") || "✨ Importe disponible y conforme con la regla +1€";
+            checkoutModal.getAttribute("data-i18n-collision-ok") || "✨ Importe disponible y conforme con la regla +1€";
         }
         if (submitBtn) submitBtn.disabled = false;
       }
@@ -1995,7 +1998,9 @@ const verifiedBusinessesData = JSON.stringify(
       if (step2Pane) step2Pane.style.display = "flex";
       if (summaryBizName && targetNameDisplay) {
         summaryBizName.textContent =
-          targetNameDisplay.textContent || modal.getAttribute("data-i18n-default-biz") || "Comercio de Mallorca";
+          targetNameDisplay.textContent ||
+          checkoutModal.getAttribute("data-i18n-default-biz") ||
+          "Comercio de Mallorca";
       }
 
       stepInd1?.classList.remove("active");
@@ -2075,7 +2080,7 @@ const verifiedBusinessesData = JSON.stringify(
 
       if (amount < minRequired) {
         const tpl =
-          modal.getAttribute("data-i18n-min-required-alert") ||
+          checkoutModal.getAttribute("data-i18n-min-required-alert") ||
           "⚠️ Importe inferior al mínimo requerido ({price}€). Debe superar el récord en +1€";
         alert(tpl.replace("{price}", minRequired.toFixed(2)));
         return;
@@ -2083,7 +2088,7 @@ const verifiedBusinessesData = JSON.stringify(
 
       // 3. Detección de Desconexión de Red (Offline Guard)
       if (typeof navigator !== "undefined" && "onLine" in navigator && !navigator.onLine) {
-        alert(modal.getAttribute("data-i18n-offline-alert") || "⚠️ No active internet connection detected.");
+        alert(checkoutModal.getAttribute("data-i18n-offline-alert") || "⚠️ No active internet connection detected.");
         return;
       }
 
@@ -2095,7 +2100,8 @@ const verifiedBusinessesData = JSON.stringify(
       }
       if (btnSubmitSpinner) btnSubmitSpinner.style.display = "inline-block";
       if (btnSubmitText) {
-        btnSubmitText.textContent = modal.getAttribute("data-i18n-connecting") || "🔒 Conectando con pasarela SSL...";
+        btnSubmitText.textContent =
+          checkoutModal.getAttribute("data-i18n-connecting") || "🔒 Conectando con pasarela SSL...";
       }
 
       const backerName = nameInput?.value.trim() || "Vecino de Mallorca";
@@ -2120,9 +2126,14 @@ const verifiedBusinessesData = JSON.stringify(
           const selectedPayMethod =
             (document.querySelector('input[name="paymentMethod"]:checked') as HTMLInputElement)?.value || "card";
 
+          const currentUser = authStore.getState().user;
+          const idToken = mode === "owner_bid" && currentUser ? await currentUser.getIdToken() : null;
           const res = await fetch("/api/create-checkout-session", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+            },
             signal: abortController.signal,
             body: JSON.stringify({
               serviceId: serviceIdInput?.value,
@@ -2157,7 +2168,8 @@ const verifiedBusinessesData = JSON.stringify(
             }
             if (btnSubmitSpinner) btnSubmitSpinner.style.display = "none";
             if (btnSubmitText) {
-              btnSubmitText.textContent = modal.getAttribute("data-i18n-continue-to-step2") || "Confirmar y Pagar";
+              btnSubmitText.textContent =
+                checkoutModal.getAttribute("data-i18n-continue-to-step2") || "Confirmar y Pagar";
             }
             return;
           }
@@ -2265,12 +2277,13 @@ const verifiedBusinessesData = JSON.stringify(
 
           if (fetchErr?.name === "AbortError") {
             alert(
-              modal.getAttribute("data-i18n-timeout-alert") ||
+              checkoutModal.getAttribute("data-i18n-timeout-alert") ||
                 "⏱️ The payment gateway connection timed out. The operation was cancelled without charge.",
             );
           } else {
             alert(
-              modal.getAttribute("data-i18n-gateway-error-alert") || "Communication error with the payment gateway.",
+              checkoutModal.getAttribute("data-i18n-gateway-error-alert") ||
+                "Communication error with the payment gateway.",
             );
           }
 
@@ -2283,7 +2296,8 @@ const verifiedBusinessesData = JSON.stringify(
           }
           if (btnSubmitSpinner) btnSubmitSpinner.style.display = "none";
           if (btnSubmitText) {
-            btnSubmitText.textContent = modal.getAttribute("data-i18n-continue-to-step2") || "Confirmar y Pagar";
+            btnSubmitText.textContent =
+              checkoutModal.getAttribute("data-i18n-continue-to-step2") || "Confirmar y Pagar";
           }
         }
       })();
@@ -2312,11 +2326,13 @@ const verifiedBusinessesData = JSON.stringify(
         if (serviceSlugInput) serviceSlugInput.value = "";
         if (targetNameDisplay) {
           targetNameDisplay.textContent =
-            modal.getAttribute("data-i18n-select-prompt") || "-- Elige el negocio que deseas aupar o posicionar --";
+            checkoutModal.getAttribute("data-i18n-select-prompt") ||
+            "-- Elige el negocio que deseas aupar o posicionar --";
         }
         if (summaryBizName) {
           summaryBizName.textContent =
-            modal.getAttribute("data-i18n-select-prompt") || "-- Elige el negocio que deseas aupar o posicionar --";
+            checkoutModal.getAttribute("data-i18n-select-prompt") ||
+            "-- Elige el negocio que deseas aupar o posicionar --";
         }
         if (bizSelectorGroup) bizSelectorGroup.style.display = "block";
         if (inputSearchBiz) inputSearchBiz.value = "";
@@ -2391,8 +2407,8 @@ const verifiedBusinessesData = JSON.stringify(
 
       updateAuthModeView();
       recalculateInvoice();
-      modal.classList.add("is-active");
-      modal.setAttribute("aria-hidden", "false");
+      checkoutModal.classList.add("is-active");
+      checkoutModal.setAttribute("aria-hidden", "false");
     });
 
     function closeModal() {
@@ -2400,16 +2416,16 @@ const verifiedBusinessesData = JSON.stringify(
       if (serviceIdInput?.value && successPane?.style.display !== "flex") {
         saveCurrentDraft();
       }
-      modal?.classList.remove("is-active");
-      modal?.setAttribute("aria-hidden", "true");
+      checkoutModal.classList.remove("is-active");
+      checkoutModal.setAttribute("aria-hidden", "true");
     }
 
     closeBtn?.addEventListener("click", closeModal);
-    modal.addEventListener("click", (e) => {
-      if (e.target === modal) closeModal();
+    checkoutModal.addEventListener("click", (e) => {
+      if (e.target === checkoutModal) closeModal();
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && modal?.classList.contains("is-active")) {
+      if (e.key === "Escape" && checkoutModal.classList.contains("is-active")) {
         closeModal();
       }
     });

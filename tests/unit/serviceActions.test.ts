@@ -575,4 +575,69 @@ describe("ServiceActions · Reports (reportes de datos)", () => {
       id: "rep-3",
     });
   });
+
+  it("createServiceReport omite campos undefined antes de escribir en Firestore", async () => {
+    await createServiceReport(fakeDb, {
+      id: "rep-clean",
+      serviceId: "svc-clean",
+      serviceName: "Negocio Clean",
+      category: "otro",
+      description: "Teléfono desactualizado",
+      reporterUid: undefined,
+      reporterEmail: undefined,
+    });
+    const [, payload] = fb.setDoc.mock.calls[0];
+    expect("reporterUid" in payload).toBe(false);
+    expect("reporterEmail" in payload).toBe(false);
+  });
+});
+
+describe("ServiceActions · Submissions (motivo de rechazo y preservación de rol)", () => {
+  it("updateSubmissionStatus('rejected') guarda decisionNotes, reviewedBy y reviewedAt", async () => {
+    fb.getDoc.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({ id: "sub-rej", name: "Test Biz", applicantUid: "u1" }),
+    });
+
+    await updateSubmissionStatus(fakeDb, "sub-rej", "rejected", "admin-1", "Falta dirección verificable");
+
+    expect(fb.updateDoc).toHaveBeenCalledTimes(1);
+    const [ref, payload] = fb.updateDoc.mock.calls[0];
+    expect(ref).toMatchObject({ kind: "doc", name: "service_submissions", id: "sub-rej" });
+    expect(payload.status).toBe("rejected");
+    expect(payload.reviewedBy).toBe("admin-1");
+    expect(payload.decisionNotes).toBe("Falta dirección verificable");
+    expect(typeof payload.reviewedAt).toBe("string");
+  });
+
+  it("updateSubmissionStatus('approved') preserva el rol admin si el solicitante ya es admin y omite campos vacíos", async () => {
+    fb.getDoc
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({
+          id: "sub-adm",
+          name: "Admin Biz",
+          applicantUid: "u-admin",
+          phone: "",
+          website: "",
+          description: "Desc",
+        }),
+      })
+      .mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ role: "admin" }),
+      });
+
+    const batch = { set: vi.fn(), update: vi.fn(), commit: vi.fn().mockResolvedValue(undefined) };
+    fb.writeBatch.mockReturnValueOnce(batch);
+
+    await updateSubmissionStatus(fakeDb, "sub-adm", "approved", "admin-reviewer");
+
+    const userSetCall = batch.set.mock.calls.find(([r]) => r.name === "users");
+    expect(userSetCall?.[1]?.role).toBe("admin");
+
+    const overrideSetCall = batch.set.mock.calls.find(([r]) => r.name === "service_overrides");
+    expect("phone" in (overrideSetCall?.[1] || {})).toBe(false);
+    expect("website" in (overrideSetCall?.[1] || {})).toBe(false);
+  });
 });

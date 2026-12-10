@@ -40,7 +40,7 @@ const defaultRoleBadge = (translations["dashboard.roleLevel"] || "Nivel: {role} 
     </header>
 
     <!-- Role-aware dashboard views -->
-    <div id="dashboard-user-view">
+    <div id="dashboard-user-view" hidden>
       <DashboardUser translations={translations} />
     </div>
 
@@ -77,8 +77,14 @@ const defaultRoleBadge = (translations["dashboard.roleLevel"] || "Nivel: {role} 
   };
 
   const pattern = roleBadge?.dataset.rolePattern || "Nivel: {role} 🏆";
+  const localeHome = currentLang === "es" ? "/" : `/${currentLang}/`;
 
-  authStore.subscribe(({ role }) => {
+  authStore.subscribe(({ user, role, loading }) => {
+    if (!loading && !user) {
+      window.location.href = `${localeHome}login`;
+      return;
+    }
+
     // Update role badge and styling
     if (roleBadge) {
       const label = ROLE_LABELS[role] ?? role;

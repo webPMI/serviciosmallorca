@@ -1,5 +1,7 @@
 import type { APIRoute } from "astro";
 import { getServiceById } from "../../data/services";
+import { db, isFirebaseConfigured } from "../../lib/firebase";
+import { findServiceBySlugOrIdWithOverrides } from "../../lib/serviceOverrides";
 import {
   validatePaymentRequest,
   recordCompletedPayment,
@@ -8,6 +10,7 @@ import {
   releaseServiceResourceLock,
   isPaymentsLiveMode,
   type PaymentAttemptPayload,
+  verifyFirebaseOwnerAuthorization,
 } from "../../lib/paymentSecurityEngine";
 import { type HonorCategory } from "../../lib/honorBoardEngine";
 import { loadCategorySpots, recordHonorBid } from "../../lib/honorBoardStore";
@@ -25,9 +28,10 @@ const HONOR_CATEGORIES: HonorCategory[] = [
 ];
 
 /** Resuelve la categoría de honor solicitada, con fallback seguro. */
-function resolveHonorCategory(raw: unknown): HonorCategory {
+function resolveHonorCategory(raw: unknown): HonorCategory | null {
   const value = String(raw || "").trim();
-  return HONOR_CATEGORIES.includes(value as HonorCategory) ? (value as HonorCategory) : "elite-general";
+  if (!value) return "elite-general";
+  return HONOR_CATEGORIES.includes(value as HonorCategory) ? (value as HonorCategory) : null;
 }
 
 /** Títulos_ES de cada gremio, reutilizados en la metadata de Stripe para las alertas de desplazamiento. */
@@ -98,8 +102,19 @@ export const POST: APIRoute = async ({ request, locals }) => {
       locale = "es",
     } = body;
 
-    // 3. Validar existencia del negocio en el catálogo oficial de Mallorca
-    const service = getServiceById(serviceSlug || serviceId);
+    if (mode !== "community_boost" && mode !== "owner_bid") {
+      return new Response(JSON.stringify({ success: false, error: "El modo de transacción indicado no es válido." }), {
+        status: 422,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+      });
+    }
+
+    // 3. Validar existencia del negocio en el catálogo oficial o publicado por el titular en Firestore
+    const service = await findServiceBySlugOrIdWithOverrides(
+      isFirebaseConfigured ? db : undefined,
+      serviceSlug || serviceId,
+      getServiceById,
+    );
     if (!service) {
       return new Response(
         JSON.stringify({
@@ -156,6 +171,28 @@ export const POST: APIRoute = async ({ request, locals }) => {
     // la regla +1€ y permitiría pujar 1€ sobre un récord real de cualquier importe.
     const d1 = getD1Binding(locals);
     const honorCategory = resolveHonorCategory(body.category || body.catId);
+    if (!honorCategory) {
+      releaseServiceResourceLock(service.id);
+      return new Response(JSON.stringify({ success: false, error: "La categoría de Honor indicada no existe." }), {
+        status: 422,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+      });
+    }
+
+    if (mode === "owner_bid") {
+      const ownerAuthorization = await verifyFirebaseOwnerAuthorization(
+        request.headers.get("authorization"),
+        service.slug,
+      );
+      if (!ownerAuthorization.authorized) {
+        releaseServiceResourceLock(service.id);
+        releasePaymentLock(activeIdempotencyKey);
+        return new Response(
+          JSON.stringify({ success: false, error: ownerAuthorization.error || "No se pudo verificar el titular." }),
+          { status: 403, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } },
+        );
+      }
+    }
     const currentSpots = await loadCategorySpots(d1, honorCategory);
     const validation = validatePaymentRequest(payload, currentSpots);
 

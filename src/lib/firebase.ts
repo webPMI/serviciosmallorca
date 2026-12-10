@@ -1,6 +1,6 @@
-import { initializeApp, getApps, getApp } from "firebase/app";
-import { getAuth, GoogleAuthProvider } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import { initializeApp, getApps, getApp, type FirebaseApp } from "firebase/app";
+import { getAuth, GoogleAuthProvider, type Auth } from "firebase/auth";
+import { getFirestore, type Firestore } from "firebase/firestore";
 import { getAnalytics, isSupported } from "firebase/analytics";
 
 /**
@@ -24,18 +24,22 @@ const firebaseConfig = {
 /** True si la configuración mínima está presente (apiKey + projectId + appId). */
 export const isFirebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId);
 
-// Initialize Firebase only once
-export const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
-export const auth = getAuth(app);
-if (typeof document !== "undefined") {
+// Initialize Firebase only when configured (evita crash en SSR/tests sin variables de entorno)
+export const app: FirebaseApp = isFirebaseConfigured
+  ? getApps().length === 0
+    ? initializeApp(firebaseConfig)
+    : getApp()
+  : (null as unknown as FirebaseApp);
+export const auth: Auth = isFirebaseConfigured ? getAuth(app) : (null as unknown as Auth);
+if (auth && typeof document !== "undefined") {
   auth.languageCode = document.documentElement.lang || "es";
 }
-export const db = getFirestore(app);
+export const db: Firestore = isFirebaseConfigured ? getFirestore(app) : (null as unknown as Firestore);
 export const googleProvider = new GoogleAuthProvider();
 
 // Safe Analytics initialization (Client-side only)
 export let analytics: any = null;
-if (typeof window !== "undefined") {
+if (isFirebaseConfigured && typeof window !== "undefined") {
   isSupported().then((supported) => {
     if (supported) {
       analytics = getAnalytics(app);

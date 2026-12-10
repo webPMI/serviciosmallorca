@@ -57,10 +57,73 @@ describe("💳 Endpoints de Pago: create-checkout-session y webhooks/stripe", ()
     };
   }
 
+  async function createSignedWebhookRequest(payload: unknown, secret: string): Promise<Request> {
+    const rawBody = JSON.stringify(payload);
+    const now = Math.floor(Date.now() / 1000);
+    const encoder = new TextEncoder();
+    const cryptoKey = await crypto.subtle.importKey(
+      "raw",
+      encoder.encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const sigBuffer = await crypto.subtle.sign("HMAC", cryptoKey, encoder.encode(`${now}.${rawBody}`));
+    const hexSig = Array.from(new Uint8Array(sigBuffer))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+
+    return new Request("http://localhost/api/webhooks/stripe", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "stripe-signature": `t=${now},v1=${hexSig}`,
+      },
+      body: rawBody,
+    });
+  }
+
   // =========================================================================
   // 1. POST /api/create-checkout-session
   // =========================================================================
   describe("1. POST /api/create-checkout-session", () => {
+    it("rechaza modos de transacción desconocidos antes de autorizar o registrar el pago", async () => {
+      const request = new Request("http://localhost/api/create-checkout-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          serviceId: "adrian-quetglas",
+          amountEuros: 50,
+          backerEmail: "owner@example.com",
+          mode: "unknown_mode",
+        }),
+      });
+
+      const response = await createCheckoutSession({ request, locals: createMockLocals() } as any);
+      expect(response.status).toBe(422);
+      expect((await response.json()).error).toContain("modo de transacción");
+      expect(mockD1.bids).toHaveLength(0);
+    });
+
+    it("rechaza pujas de titular sin autenticación server-side", async () => {
+      const request = new Request("http://localhost/api/create-checkout-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          serviceId: "adrian-quetglas",
+          amountEuros: 10,
+          backerEmail: "owner@example.com",
+          mode: "owner_bid",
+        }),
+      });
+
+      const response = await createCheckoutSession({ request, locals: createMockLocals() } as any);
+      expect(response.status).toBe(403);
+      const json = await response.json();
+      expect(json.success).toBe(false);
+      expect(json.error).toContain("sesión autenticada");
+    });
+
     it("rechaza payload malformado con HTTP 400", async () => {
       const request = new Request("http://localhost/api/create-checkout-session", {
         method: "POST",
@@ -229,6 +292,38 @@ describe("💳 Endpoints de Pago: create-checkout-session y webhooks/stripe", ()
       expect(json.error).toContain("Firma de webhook");
     });
 
+    it("no aplica al ledger un pago con un modo de transacción no reconocido", async () => {
+      const secret = "whsec_valid_test_secret";
+      process.env.STRIPE_WEBHOOK_SECRET = secret;
+      const request = await createSignedWebhookRequest(
+        {
+          id: "evt_invalid_mode",
+          type: "checkout.session.completed",
+          data: {
+            object: {
+              id: "cs_invalid_mode",
+              client_reference_id: "idemp_invalid_mode",
+              amount_total: 5000,
+              metadata: {
+                serviceId: "adrian-quetglas",
+                serviceSlug: "adrian-quetglas",
+                invoiceId: "INV-HONOR-2026-INVALID",
+                category: "artesanos-sabor",
+                mode: "unknown_mode",
+              },
+            },
+          },
+        },
+        secret,
+      );
+
+      const response = await stripeWebhook({ request, locals: createMockLocals() } as any);
+
+      expect(response.status).toBe(200);
+      expect((await response.json()).note).toContain("no reconocido");
+      expect(mockD1.bids).toHaveLength(0);
+    });
+
     it("procesa un evento checkout.session.completed válido y actualiza D1", async () => {
       const secret = "whsec_valid_test_secret";
       process.env.STRIPE_WEBHOOK_SECRET = secret;
@@ -253,46 +348,13 @@ describe("💳 Endpoints de Pago: create-checkout-session y webhooks/stripe", ()
         },
       };
 
-      const rawBody = JSON.stringify(payloadObj);
-      const now = Math.floor(Date.now() / 1000);
-
-      // Generar firma HMAC legítima
-      const encoder = new TextEncoder();
-      const signedPayload = `${now}.${rawBody}`;
-      const cryptoKey = await crypto.subtle.importKey(
-        "raw",
-        encoder.encode(secret),
-        { name: "HMAC", hash: "SHA-256" },
-        false,
-        ["sign"],
-      );
-      const sigBuffer = await crypto.subtle.sign("HMAC", cryptoKey, encoder.encode(signedPayload));
-      const hexSig = Array.from(new Uint8Array(sigBuffer))
-        .map((b) => b.toString(16).padStart(2, "0"))
-        .join("");
-      const signatureHeader = `t=${now},v1=${hexSig}`;
-
-      const request = new Request("http://localhost/api/webhooks/stripe", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "stripe-signature": signatureHeader,
-        },
-        body: rawBody,
-      });
+      const request = await createSignedWebhookRequest(payloadObj, secret);
 
       const response = await stripeWebhook({ request, locals: createMockLocals() } as any);
       expect(response.status).toBe(200);
 
       // Comprobar idempotencia: una segunda llamada idéntica debe retornar nota de duplicado
-      const secondRequest = new Request("http://localhost/api/webhooks/stripe", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "stripe-signature": signatureHeader,
-        },
-        body: rawBody,
-      });
+      const secondRequest = await createSignedWebhookRequest(payloadObj, secret);
 
       const secondResponse = await stripeWebhook({ request: secondRequest, locals: createMockLocals() } as any);
       expect(secondResponse.status).toBe(200);

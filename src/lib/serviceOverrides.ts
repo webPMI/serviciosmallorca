@@ -143,10 +143,21 @@ export interface ServiceOverride {
    */
   ownerUid?: string;
   updatedAt?: any;
+  name?: string;
+  category?: string;
+  zone?: string;
+  address?: string;
   phone?: string;
   whatsapp?: string;
   email?: string;
   website?: string;
+  menuUrl?: string;
+  socialLinks?: {
+    instagram?: string;
+    facebook?: string;
+    linkedin?: string;
+    tiktok?: string;
+  };
   schedule?: string;
   status?: ServiceStatus;
   isObsolete?: boolean;
@@ -264,6 +275,10 @@ export function mergeServiceWithOverride(staticService: ServiceItem, override: S
     whatsapp: override.whatsapp || staticService.whatsapp,
     email: override.email || staticService.email,
     website: override.website || staticService.website,
+    menuUrl: override.menuUrl || staticService.menuUrl,
+    socialLinks: override.socialLinks
+      ? { ...(staticService.socialLinks || {}), ...override.socialLinks }
+      : staticService.socialLinks,
     schedule: override.schedule || staticService.schedule,
     status: override.status || staticService.status,
     image: override.image || staticService.image,
@@ -304,6 +319,75 @@ export function mergeServiceWithOverride(staticService: ServiceItem, override: S
       ca: override.servicesProvided?.ca || staticService.servicesProvided?.ca || [],
       de: override.servicesProvided?.de || staticService.servicesProvided?.de || [],
     },
+  };
+}
+
+/**
+ * Construye un `ServiceItem` completo a partir de un override publicado por un usuario
+ * (cuando la ficha aún no forma parte del catálogo estático `.ts`).
+ */
+export function buildServiceItemFromOverride(slug: string, override: ServiceOverride | null): ServiceItem | null {
+  if (!override || !override.name) return null;
+
+  const descEs = override.fullDescription?.es || "";
+  const shortEs = descEs.length > 160 ? `${descEs.slice(0, 157)}...` : descEs || `${override.name} en Mallorca.`;
+  const query = encodeURIComponent(`${override.name} ${override.address || ""} Mallorca`.trim());
+
+  return {
+    id: slug,
+    slug,
+    name: override.name,
+    category: (override.category as ServiceItem["category"]) || "servicios-profesionales",
+    zone: (override.zone as ServiceItem["zone"]) || "palma",
+    address: override.address || "Mallorca, Illes Balears",
+    coordinates: { lat: 39.5696, lng: 2.6502 },
+    phone: override.phone || "",
+    whatsapp: override.whatsapp || override.phone || "",
+    email: override.email || "",
+    website: override.website || "",
+    menuUrl: override.menuUrl,
+    socialLinks: override.socialLinks,
+    googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${query}`,
+    schedule: override.schedule || "Consultar horario",
+    priceRange: "€€",
+    featured: false,
+    rating: null,
+    reviewCount: null,
+    status: override.status || "open",
+    verified: override.verified ?? false,
+    verificationStatus: override.verificationStatus ?? "pending_audit",
+    trustLevel: override.trustLevel ?? "level_1_discovery",
+    confidenceScore: override.confidenceScore ?? 80,
+    isClaimed: override.isClaimed ?? true,
+    claimedByUid: override.claimedByUid,
+    claimedAt: override.claimedAt,
+    image: override.image || "/images/placeholder-mallorca.svg",
+    gallery: override.gallery && override.gallery.length > 0 ? override.gallery : undefined,
+    shortDescription: {
+      es: shortEs,
+      en: override.fullDescription?.en || shortEs,
+      ca: override.fullDescription?.ca || shortEs,
+      de: override.fullDescription?.de || shortEs,
+    },
+    fullDescription: {
+      es: descEs || shortEs,
+      en: override.fullDescription?.en || descEs || shortEs,
+      ca: override.fullDescription?.ca || descEs || shortEs,
+      de: override.fullDescription?.de || descEs || shortEs,
+    },
+    highlights: {
+      es: override.highlights?.es || [],
+      en: override.highlights?.en || [],
+      ca: override.highlights?.ca || [],
+      de: override.highlights?.de || [],
+    },
+    servicesProvided: {
+      es: override.servicesProvided?.es || [],
+      en: override.servicesProvided?.en || [],
+      ca: override.servicesProvided?.ca || [],
+      de: override.servicesProvided?.de || [],
+    },
+    tags: [override.category || "mallorca", override.zone || "palma"],
   };
 }
 
@@ -547,6 +631,71 @@ export function buildClaimedOverridePayload(input: {
     verifiedByRole: "admin",
     auditTrail: [...(input.existingAuditTrail ?? []), claimEntry].slice(-AUDIT_TRAIL_LIMIT),
   };
+}
+
+/**
+ * Combina el catálogo estático con todas las superposiciones y negocios publicados
+ * por clientes en Firestore (`service_overrides`). Si Firestore tarda más que `timeoutMs`
+ * o no está disponible, devuelve `staticServices` sin bloquear el SSR.
+ */
+export async function loadAllServicesWithOverrides(
+  db: Firestore | undefined,
+  staticServices: ServiceItem[],
+  timeoutMs: number = 900,
+): Promise<ServiceItem[]> {
+  if (!db || !isDatabaseOverridesEnabled()) return staticServices;
+  try {
+    const overrides = await Promise.race([
+      getAllServiceOverrides(db),
+      new Promise<Record<string, ServiceOverride>>((res) => setTimeout(() => res({}), timeoutMs)),
+    ]);
+    const entries = Object.entries(overrides);
+    if (entries.length === 0) return staticServices;
+
+    const staticSlugSet = new Set(staticServices.map((s) => s.slug));
+    const mergedStatic = staticServices.map((s) => {
+      const ov = overrides[s.slug];
+      return ov ? mergeServiceWithOverride(s, ov) : s;
+    });
+
+    const dynamicPublished: ServiceItem[] = [];
+    for (const [slug, ov] of entries) {
+      if (staticSlugSet.has(slug)) continue;
+      const built = buildServiceItemFromOverride(slug, ov);
+      if (built) dynamicPublished.push(built);
+    }
+
+    return [...dynamicPublished, ...mergedStatic];
+  } catch {
+    return staticServices;
+  }
+}
+
+/**
+ * Busca un negocio por `slug` o `id` en el catálogo estático y, si no existe,
+ * lo construye desde `service_overrides/{slug}` (negocios publicados por clientes).
+ */
+export async function findServiceBySlugOrIdWithOverrides(
+  db: Firestore | undefined,
+  slugOrId: string,
+  staticFinder: (idOrSlug: string) => ServiceItem | undefined,
+  timeoutMs: number = 900,
+): Promise<ServiceItem | undefined> {
+  if (!slugOrId) return undefined;
+  const staticHit = staticFinder(slugOrId);
+  if (staticHit) {
+    return db ? resolveServiceWithOverrides(db, staticHit.slug, staticHit, timeoutMs) : staticHit;
+  }
+  if (!db || !isDatabaseOverridesEnabled()) return undefined;
+  try {
+    const ov = await Promise.race([
+      getServiceOverride(db, slugOrId),
+      new Promise<null>((res) => setTimeout(() => res(null), timeoutMs)),
+    ]);
+    return buildServiceItemFromOverride(slugOrId, ov) ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

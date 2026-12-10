@@ -69,5 +69,17 @@
   "500.retry": "Retry now",
   "500.backHome": "Back to Home",
   "500.exploreServices": "Explore Services",
-  "nav.section.explore": "Explore"
+  "nav.section.explore": "Explore",
+  "admin.payments.tab": "Payments and Accounting",
+  "admin.payments.summary": "Accounting summary",
+  "admin.payments.confirmed": "Confirmed",
+  "admin.payments.sandbox": "Sandbox recorded",
+  "admin.payments.rejected": "Rejected",
+  "admin.payments.tax": "Estimated VAT (21%)",
+  "admin.payments.title": "Honor Board payments and invoices",
+  "admin.payments.loading": "Loading transactions...",
+  "admin.payments.filter": "Filter transactions",
+  "admin.payments.all": "All",
+  "admin.payments.refresh": "Refresh",
+  "admin.payments.export": "Export CSV"
 }

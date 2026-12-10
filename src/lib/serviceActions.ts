@@ -49,6 +49,15 @@ export class ServiceRequestError extends Error {
   }
 }
 
+/** Elimina propiedades con valor `undefined` antes de escribir en Firestore. */
+function stripUndefined<T extends Record<string, unknown>>(obj: T): T {
+  const clean: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) clean[k] = v;
+  }
+  return clean as T;
+}
+
 /**
  * ID determinista de reclamación: un usuario solo puede tener **una** solicitud
  * por negocio (INV-04). Hace la deduplicación inmune a reintentos y dobles clics.
@@ -94,9 +103,23 @@ export interface ServiceSubmission {
   zone: string;
   address: string;
   phone: string;
+  whatsapp?: string;
+  email?: string;
   website: string;
+  menuUrl?: string;
+  schedule?: string;
+  image?: string;
+  gallery?: string[];
+  socialLinks?: {
+    instagram?: string;
+    facebook?: string;
+  };
+  servicesProvided?: string[];
   description: string;
   status: RequestStatus;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  decisionNotes?: string;
   createdAt: any;
   updatedAt?: any;
 }
@@ -253,12 +276,15 @@ export async function createServiceClaim(
   saveLocalClaim(fullClaim);
 
   try {
-    await setDoc(doc(db, "service_claims", claimId), {
-      ...claim,
-      id: claimId,
-      status: "pending",
-      createdAt: serverTimestamp(),
-    });
+    await setDoc(
+      doc(db, "service_claims", claimId),
+      stripUndefined({
+        ...claim,
+        id: claimId,
+        status: "pending",
+        createdAt: serverTimestamp(),
+      }),
+    );
   } catch (error) {
     reportClientFailure("createServiceClaim/write", error, {
       category: "DATABASE",
@@ -502,11 +528,14 @@ export async function createServiceSubmission(
   }
 
   const subRef = doc(db, "service_submissions", submission.id);
-  await setDoc(subRef, {
-    ...submission,
-    status: "pending",
-    createdAt: serverTimestamp(),
-  });
+  await setDoc(
+    subRef,
+    stripUndefined({
+      ...submission,
+      status: "pending",
+      createdAt: serverTimestamp(),
+    }),
+  );
 }
 
 export async function getUserSubmissions(db: Firestore, uid: string): Promise<ServiceSubmission[]> {
@@ -541,6 +570,7 @@ export async function updateSubmissionStatus(
   submissionId: string,
   status: RequestStatus,
   reviewerUid?: string,
+  notes?: string,
 ): Promise<{ slug?: string } | void> {
   const subRef = doc(db, "service_submissions", submissionId);
   const snap = await getDoc(subRef);
@@ -548,12 +578,15 @@ export async function updateSubmissionStatus(
     throw new Error(`Solicitud de alta ${submissionId} no encontrada`);
   }
   const submission = snap.data() as ServiceSubmission;
+  const cleanNotes = notes?.trim() || undefined;
 
   if (status !== "approved") {
     await updateDoc(subRef, {
       status,
       updatedAt: serverTimestamp(),
+      reviewedAt: new Date().toISOString(),
       ...(reviewerUid ? { reviewedBy: reviewerUid } : {}),
+      ...(cleanNotes ? { decisionNotes: cleanNotes } : {}),
     });
     return;
   }
@@ -565,29 +598,47 @@ export async function updateSubmissionStatus(
 
   const batch = writeBatch(db);
 
-  // 1. Actualizar estado de la solicitud con el slug aprobado
+  // 1. Actualizar estado de la solicitud con el slug aprobado (sin campos undefined)
   batch.update(subRef, {
     status: "approved",
     approvedSlug: slug,
-    reviewedBy: reviewerUid || undefined,
+    ...(reviewerUid ? { reviewedBy: reviewerUid } : {}),
+    ...(cleanNotes ? { decisionNotes: cleanNotes } : {}),
     reviewedAt: nowIso,
     updatedAt: serverTimestamp(),
   });
 
-  // 2. Crear override base para que el titular comience a gestionar su ficha (INV-02)
+  // 2. Crear override base para que el titular comience a gestionar su ficha y sea visible en /servicios/[slug] (INV-02)
   batch.set(
     doc(db, "service_overrides", slug),
-    {
+    stripUndefined({
       ownerUid: submission.applicantUid,
       isClaimed: true,
       claimedByUid: submission.applicantUid,
       claimedAt: nowIso,
-      phone: submission.phone || undefined,
-      website: submission.website || undefined,
+      ...(submission.name ? { name: submission.name } : {}),
+      ...(submission.category ? { category: submission.category } : {}),
+      ...(submission.zone ? { zone: submission.zone } : {}),
+      ...(submission.address ? { address: submission.address } : {}),
+      ...(submission.phone ? { phone: submission.phone } : {}),
+      ...(submission.whatsapp ? { whatsapp: submission.whatsapp } : {}),
+      ...(submission.email ? { email: submission.email } : {}),
+      ...(submission.website ? { website: submission.website } : {}),
+      ...(submission.menuUrl ? { menuUrl: submission.menuUrl } : {}),
+      ...(submission.schedule ? { schedule: submission.schedule } : {}),
+      ...(submission.image ? { image: submission.image } : {}),
+      ...(submission.gallery && submission.gallery.length > 0 ? { gallery: submission.gallery } : {}),
+      ...(submission.socialLinks ? { socialLinks: stripUndefined(submission.socialLinks) } : {}),
+      ...(submission.servicesProvided && submission.servicesProvided.length > 0
+        ? { servicesProvided: { es: submission.servicesProvided } }
+        : {}),
       fullDescription: {
         es: submission.description || "",
       },
       status: "open",
+      confidenceScore: 85,
+      verificationStatus: "verified_community",
+      trustLevel: "level_2_community",
       updatedAt: serverTimestamp(),
       auditTrail: [
         {
@@ -601,16 +652,24 @@ export async function updateSubmissionStatus(
           reason: `Propuesta de alta aprobada (solicitud ${submissionId})`,
         },
       ],
-    },
+    }),
     { merge: true },
   );
 
-  // 3. Asignar rol manager al solicitante y vincular la ficha aprobada a managedServices (INV-03)
+  // 3. Asignar rol manager al solicitante (sin degradar a un admin) y vincular la ficha (INV-03)
   if (submission.applicantUid) {
+    let applicantRole: string | undefined;
+    try {
+      const userSnap = await getDoc(doc(db, "users", submission.applicantUid));
+      const userExists = typeof userSnap.exists === "function" ? userSnap.exists() : Boolean(userSnap.exists);
+      applicantRole = userExists ? (userSnap.data() as { role?: string })?.role : undefined;
+    } catch {
+      // Si no existe aún o falla la lectura, se asigna manager
+    }
     batch.set(
       doc(db, "users", submission.applicantUid),
       {
-        role: "manager",
+        role: applicantRole === "admin" ? "admin" : "manager",
         managedServices: arrayUnion(slug),
         updatedAt: serverTimestamp(),
       },
@@ -648,11 +707,14 @@ export async function createServiceDeletionRequest(
   }
 
   const delRef = doc(db, "service_deletion_requests", request.id);
-  await setDoc(delRef, {
-    ...request,
-    status: "pending",
-    createdAt: serverTimestamp(),
-  });
+  await setDoc(
+    delRef,
+    stripUndefined({
+      ...request,
+      status: "pending",
+      createdAt: serverTimestamp(),
+    }),
+  );
 }
 
 export async function getUserDeletionRequests(db: Firestore, uid: string): Promise<ServiceDeletionRequest[]> {
@@ -713,11 +775,14 @@ export async function createServiceReport(
   }
 
   const docRef = doc(db, "service_reports", data.id);
-  await setDoc(docRef, {
-    ...data,
-    status: "pending",
-    createdAt: serverTimestamp(),
-  });
+  await setDoc(
+    docRef,
+    stripUndefined({
+      ...data,
+      status: "pending",
+      createdAt: serverTimestamp(),
+    }),
+  );
 }
 
 export async function getAllReports(db: Firestore): Promise<ServiceReport[]> {

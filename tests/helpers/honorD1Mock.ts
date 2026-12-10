@@ -78,6 +78,17 @@ export function createHonorD1Mock(): HonorD1Mock {
         all: async () => {
           executedSql.push(sql);
 
+          if (sql.includes("FROM honor_bids") && sql.includes("GROUP BY status")) {
+            const grouped = new Map<string, { status: string; count: number; amount_eur: number }>();
+            for (const bid of bids) {
+              const summary = grouped.get(bid.status) || { status: bid.status, count: 0, amount_eur: 0 };
+              summary.count += 1;
+              summary.amount_eur += bid.amount_eur;
+              grouped.set(bid.status, summary);
+            }
+            return { success: true, results: Array.from(grouped.values()) };
+          }
+
           if (sql.includes("FROM honor_spots")) {
             return {
               success: true,
@@ -90,6 +101,31 @@ export function createHonorD1Mock(): HonorD1Mock {
                   service_slug: s.service_slug,
                 })),
             };
+          }
+
+          if (sql.includes("FROM honor_bids")) {
+            let filtered = [...bids];
+            if (sql.includes("WHERE status = ?")) {
+              filtered = filtered.filter((b) => b.status === params[0]);
+            }
+            const limit = sql.includes("WHERE status = ?") ? params[1] : params[0];
+            const results = filtered
+              .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+              .slice(0, Number(limit || 100))
+              .map((b) => ({
+                id: b.id,
+                idempotency_key: b.idempotency_key,
+                category: b.category,
+                service_id: b.service_id,
+                mode: b.mode,
+                amount_eur: b.amount_eur,
+                sponsor_name: b.sponsor_name,
+                sponsor_message: b.sponsor_message,
+                invoice_id: b.invoice_id,
+                status: b.status,
+                created_at: b.created_at,
+              }));
+            return { success: true, results };
           }
 
           return { success: true, results: [] };

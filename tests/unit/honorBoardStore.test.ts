@@ -19,6 +19,7 @@ import {
   isBidAlreadyProcessed,
   recordHonorBid,
   applyConfirmedBid,
+  listHonorTransactions,
 } from "../../src/lib/honorBoardStore";
 import { HONOR_LISTS, type HonorSpotEntry } from "../../src/lib/honorBoardEngine";
 import { createHonorD1Mock } from "../helpers/honorD1Mock";
@@ -154,7 +155,6 @@ describe("💎 honorBoardStore · Lectura y escritura del podio", () => {
   });
 });
 
-
 describe("💎 honorBoardStore · Idempotencia durable", () => {
   it("detecta una puja ya confirmada en D1", async () => {
     const { d1 } = createHonorD1Mock();
@@ -185,7 +185,6 @@ describe("💎 honorBoardStore · Idempotencia durable", () => {
     expect(await isBidAlreadyProcessed(d1, "idemp_sandbox")).toBe(false);
   });
 });
-
 
 describe("💎 honorBoardStore · applyConfirmedBid", () => {
   it("persiste la puja confirmada y la convierte en líder #1", async () => {
@@ -228,9 +227,7 @@ describe("💎 honorBoardStore · applyConfirmedBid", () => {
 
   it("desplaza al líder anterior cuando entra una puja mayor", async () => {
     const { d1 } = createHonorD1Mock();
-    await replaceCategorySpots(d1, "maestros-instalaciones", [
-      makeSpot({ id: "spot-lider", currentBidEuros: 50 }),
-    ]);
+    await replaceCategorySpots(d1, "maestros-instalaciones", [makeSpot({ id: "spot-lider", currentBidEuros: 50 })]);
 
     const outcome = await applyConfirmedBid(d1, {
       category: "maestros-instalaciones",
@@ -268,8 +265,26 @@ describe("💎 honorBoardStore · applyConfirmedBid", () => {
     const loaded = await loadCategorySpots(d1, "elite-general");
     expect(loaded).toHaveLength(1);
   });
-});
 
+  it("reemplaza una entrada existente del mismo servicio al subir su puja", async () => {
+    const { d1 } = createHonorD1Mock();
+    await replaceCategorySpots(d1, "elite-general", [makeSpot({ id: "spot-old", currentBidEuros: 5 })]);
+
+    const outcome = await applyConfirmedBid(d1, {
+      category: "elite-general",
+      service: eligibleService,
+      mode: "owner_bid",
+      amountEuros: 6,
+      sponsorName: "Titular actualizado",
+      idempotencyKey: "idemp_replace",
+    });
+
+    expect(outcome.applied).toBe(true);
+    const loaded = await loadCategorySpots(d1, "elite-general");
+    expect(loaded).toHaveLength(1);
+    expect(loaded[0].currentBidEuros).toBe(6);
+  });
+});
 
 describe("💎 honorBoardStore · Impulso comunitario y trazabilidad", () => {
   it("acumula aportaciones de vecinos sobre la misma entrada", async () => {
@@ -331,3 +346,75 @@ describe("💎 honorBoardStore · Impulso comunitario y trazabilidad", () => {
   });
 });
 
+describe("💎 honorBoardStore · Libro contable administrativo", () => {
+  it("lista operaciones y calcula resumen confirmado, sandbox y rechazado", async () => {
+    const { d1 } = createHonorD1Mock();
+    await recordHonorBid(d1, {
+      idempotencyKey: "idemp_confirmed",
+      category: "elite-general",
+      serviceId: eligibleService.id,
+      mode: "owner_bid",
+      amountEuros: 121,
+      invoiceId: "INV-HONOR-1",
+      status: "confirmed",
+    });
+    await recordHonorBid(d1, {
+      idempotencyKey: "idemp_sandbox",
+      category: "elite-general",
+      serviceId: eligibleService.id,
+      mode: "community_boost",
+      amountEuros: 25,
+      status: "sandbox_recorded",
+    });
+    await recordHonorBid(d1, {
+      idempotencyKey: "idemp_rejected",
+      category: "elite-general",
+      serviceId: eligibleService.id,
+      mode: "owner_bid",
+      amountEuros: 10,
+      status: "rejected",
+    });
+
+    const ledger = await listHonorTransactions(d1);
+    expect(ledger.transactions).toHaveLength(3);
+    expect(ledger.summary.confirmedAmountEuros).toBe(121);
+    expect(ledger.summary.sandboxAmountEuros).toBe(25);
+    expect(ledger.summary.rejectedAmountEuros).toBe(10);
+    expect(ledger.summary.confirmedCount).toBe(1);
+    expect(ledger.summary.taxAmountEuros).toBe(21);
+
+    const confirmedOnly = await listHonorTransactions(d1, "confirmed");
+    expect(confirmedOnly.transactions).toHaveLength(1);
+    expect(confirmedOnly.transactions[0].status).toBe("confirmed");
+    expect(confirmedOnly.summary.sandboxAmountEuros).toBe(25);
+    expect(confirmedOnly.summary.rejectedAmountEuros).toBe(10);
+  });
+
+  it("calcula los totales sobre todo el ledger aunque la lista esté limitada", async () => {
+    const { d1 } = createHonorD1Mock();
+    for (let index = 0; index < 502; index += 1) {
+      await recordHonorBid(d1, {
+        idempotencyKey: `idemp_confirmed_${index}`,
+        category: "elite-general",
+        serviceId: eligibleService.id,
+        mode: "owner_bid",
+        amountEuros: 1,
+        status: "confirmed",
+      });
+    }
+    await recordHonorBid(d1, {
+      idempotencyKey: "idemp_sandbox_total",
+      category: "elite-general",
+      serviceId: eligibleService.id,
+      mode: "community_boost",
+      amountEuros: 5,
+      status: "sandbox_recorded",
+    });
+
+    const ledger = await listHonorTransactions(d1, "confirmed", 3);
+    expect(ledger.transactions).toHaveLength(3);
+    expect(ledger.summary.confirmedCount).toBe(502);
+    expect(ledger.summary.confirmedAmountEuros).toBe(502);
+    expect(ledger.summary.sandboxAmountEuros).toBe(5);
+  });
+});

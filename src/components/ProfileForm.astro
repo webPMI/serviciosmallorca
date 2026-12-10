@@ -563,27 +563,44 @@ const AVATAR_PRESETS = ["👤", "🚀", "⚡", "👑", "🦊", "🦉", "🎨", "
     toast.error(msg);
   }
 
+  function escapeHtml(val: unknown): string {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function getProfilePrefix(): string {
+    const raw = document.querySelector(".profile-container")?.getAttribute("data-prefix") || "/";
+    return raw.endsWith("/") ? raw : `${raw}/`;
+  }
+
   // Render current avatar
   function setAvatarDisplay(photo: string | null, name: string | null) {
+    const safeUrl = photo && /^https?:\/\//i.test(photo.trim()) ? escapeHtml(photo.trim()) : null;
+    const safeEmoji =
+      !safeUrl && photo && photo.trim().length > 0 && photo.trim().length <= 8 ? escapeHtml(photo.trim()) : null;
+    const initial = name && name.trim() ? escapeHtml(name.trim()[0].toUpperCase()) : "👤";
+
     // Update hero header avatar
     if (currentAvatarEl) {
-      if (photo && (photo.startsWith("http://") || photo.startsWith("https://") || photo.startsWith("data:"))) {
-        currentAvatarEl.innerHTML = `<img src="${photo}" alt="Avatar" class="profile-avatar-img" />`;
-      } else if (photo && photo.length <= 8) {
-        currentAvatarEl.innerHTML = `<span class="avatar-symbol">${photo}</span>`;
+      if (safeUrl) {
+        currentAvatarEl.innerHTML = `<img src="${safeUrl}" alt="Avatar" class="profile-avatar-img" />`;
+      } else if (safeEmoji) {
+        currentAvatarEl.innerHTML = `<span class="avatar-symbol">${safeEmoji}</span>`;
       } else {
-        const initial = name && name.trim() ? name.trim()[0].toUpperCase() : "👤";
         currentAvatarEl.innerHTML = `<span class="avatar-symbol">${initial}</span>`;
       }
     }
     // Update preview avatar
     if (previewAvatarEl) {
-      if (photo && (photo.startsWith("http://") || photo.startsWith("https://") || photo.startsWith("data:"))) {
-        previewAvatarEl.innerHTML = `<img src="${photo}" alt="Avatar" class="preview-avatar-img" />`;
-      } else if (photo && photo.length <= 8) {
-        previewAvatarEl.innerHTML = `<span>${photo}</span>`;
+      if (safeUrl) {
+        previewAvatarEl.innerHTML = `<img src="${safeUrl}" alt="Avatar" class="preview-avatar-img" />`;
+      } else if (safeEmoji) {
+        previewAvatarEl.innerHTML = `<span>${safeEmoji}</span>`;
       } else {
-        const initial = name && name.trim() ? name.trim()[0].toUpperCase() : "👤";
         previewAvatarEl.innerHTML = `<span>${initial}</span>`;
       }
     }
@@ -613,17 +630,19 @@ const AVATAR_PRESETS = ["👤", "🚀", "⚡", "👑", "🦊", "🦉", "🎨", "
       headerRole.className = `hero-avatar-badge badge-role-${role}`;
     }
 
-    selectedAvatar = user.photoURL;
-    if (customPhotoInput && user.photoURL && (user.photoURL.startsWith("http") || user.photoURL.startsWith("data:"))) {
+    const savedEmoji = user.uid ? localStorage.getItem(`sm_avatar_preset_${user.uid}`) : null;
+    const effectiveAvatar = user.photoURL || savedEmoji || null;
+    selectedAvatar = effectiveAvatar;
+    if (customPhotoInput && user.photoURL && /^https?:\/\//i.test(user.photoURL)) {
       customPhotoInput.value = user.photoURL;
     }
 
-    setAvatarDisplay(user.photoURL, displayName);
+    setAvatarDisplay(effectiveAvatar, displayName);
 
     // Highlight preset if matching
-    if (user.photoURL) {
+    if (effectiveAvatar) {
       document.querySelectorAll(".avatar-preset-btn").forEach((btn) => {
-        if (btn.getAttribute("data-preset") === user.photoURL) {
+        if (btn.getAttribute("data-preset") === effectiveAvatar) {
           btn.classList.add("is-selected");
         } else {
           btn.classList.remove("is-selected");
@@ -643,12 +662,11 @@ const AVATAR_PRESETS = ["👤", "🚀", "⚡", "👑", "🦊", "🦉", "🎨", "
   }
 
   // 1. Direct onAuthStateChanged listener
+  let loadedClaimsUid: string | null = null;
   onAuthStateChanged(auth, async (user) => {
     if (!user) {
-      // Redirect if not logged in
-      const currentPath = window.location.pathname;
-      const langPrefix = currentPath.split("/")[1] || "es";
-      window.location.href = `/${langPrefix}/login`;
+      // Redirect if not logged in (using locale prefix from .profile-container)
+      window.location.href = `${getProfilePrefix()}login`;
       return;
     }
 
@@ -662,6 +680,12 @@ const AVATAR_PRESETS = ["👤", "🚀", "⚡", "👑", "🦊", "🦉", "🎨", "
     }
 
     populateUser(user, role);
+    if (loadedClaimsUid !== user.uid) {
+      loadedClaimsUid = user.uid;
+      loadUserClaimsTimeline(user.uid);
+      loadUserPurchaseHistory(user.uid);
+      loadUserLegalConsentStatus(user.uid);
+    }
   });
 
   // 2. AuthStore subscription
@@ -720,26 +744,43 @@ const AVATAR_PRESETS = ["👤", "🚀", "⚡", "👑", "🦊", "🦉", "🎨", "
         return;
       }
 
-      const photoToSave = selectedAvatar || customPhotoInput?.value.trim() || null;
+      const rawPhoto = selectedAvatar || customPhotoInput?.value.trim() || null;
+      const isHttpsUrl = Boolean(rawPhoto && /^https:\/\/.+/i.test(rawPhoto));
+      const isEmojiPreset = Boolean(rawPhoto && !rawPhoto.startsWith("http") && rawPhoto.length <= 8);
+
+      if (customPhotoInput?.value.trim() && !isHttpsUrl) {
+        showError("La URL de foto personalizada debe comenzar por https://");
+        return;
+      }
+
+      // Firestore exige photoURL === null o https://.* (firestore.rules).
+      const firestorePhotoUrl = isHttpsUrl ? rawPhoto : null;
 
       if (saveProfileBtn) saveProfileBtn.disabled = true;
 
       try {
+        // Guardar preset emoji localmente si no es URL https://
+        if (isEmojiPreset && rawPhoto) {
+          localStorage.setItem(`sm_avatar_preset_${currentUser.uid}`, rawPhoto);
+        } else {
+          localStorage.removeItem(`sm_avatar_preset_${currentUser.uid}`);
+        }
+
         // 1. Update Firebase Auth Profile
         await updateProfile(currentUser, {
           displayName: newName,
-          photoURL: photoToSave,
+          photoURL: firestorePhotoUrl,
         });
 
         // 2. Update Firestore document
         await updateUserProfile(db, currentUser.uid, {
           displayName: newName,
-          photoURL: photoToSave,
+          photoURL: firestorePhotoUrl,
         });
 
         // 3. Refresh display
         if (headerName) headerName.textContent = newName;
-        setAvatarDisplay(photoToSave, newName);
+        setAvatarDisplay(isEmojiPreset ? rawPhoto : firestorePhotoUrl, newName);
 
         // 4. Update dynamic Navbar if present
         const navName =
@@ -856,36 +897,7 @@ const AVATAR_PRESETS = ["👤", "🚀", "⚡", "👑", "🦊", "🦉", "🎨", "
     });
   }
 
-  // --- Handle URL parameters for Post-Payment Boost / Claimed Redirect ---
-  try {
-    const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.get("boostSuccess") === "1") {
-      const tabBusiness = document.getElementById("tab-business");
-      const boostBanner = document.getElementById("boost-success-banner");
-      const boostAmountLabel = document.getElementById("boost-amount-label");
-      const boostSlugLabel = document.getElementById("boost-slug-label");
-
-      if (tabBusiness) {
-        document.querySelectorAll(".profile-tab").forEach((t) => t.classList.remove("active"));
-        document.querySelectorAll(".profile-tab-panel").forEach((p) => p.classList.remove("active"));
-        tabBusiness.classList.add("active");
-        const panel = document.getElementById("panel-business");
-        if (panel) panel.classList.add("active");
-      }
-
-      if (boostBanner) {
-        boostBanner.style.display = "block";
-        if (boostAmountLabel) boostAmountLabel.textContent = `Importe: ${urlParams.get("amount") || "1"}€`;
-        if (boostSlugLabel) {
-          boostSlugLabel.textContent = `Comercio: ${decodeURIComponent(urlParams.get("slug") || "Mallorca")}`;
-        }
-      }
-      showSuccess("¡Aportación e impulso popular completado con éxito!");
-    }
-
-    // Populate user claimed businesses
-    const currentUser = auth.currentUser;
-    const uid = currentUser?.uid || "guest";
+  async function loadUserClaimsTimeline(uid: string) {
     const claims = await getUserClaims(db, uid);
     const noBizBox = document.getElementById("no-business-box");
     const claimedBox = document.getElementById("claimed-business-box");
@@ -905,7 +917,7 @@ const AVATAR_PRESETS = ["👤", "🚀", "⚡", "👑", "🦊", "🦉", "🎨", "
         claimedRejected: claimedBox.dataset.labelClaimedRejected || "Solicitud no aprobada",
         manage: claimedBox.dataset.labelManage || "Panel de Gestión",
         toastApproved: claimedBox.dataset.labelToastApproved || "¡Titularidad aprobada!",
-        prefix: claimedBox.dataset.prefix || "/",
+        prefix: getProfilePrefix(),
       };
 
       if (statusBadge) {
@@ -943,49 +955,51 @@ const AVATAR_PRESETS = ["👤", "🚀", "⚡", "👑", "🦊", "🦉", "🎨", "
 
             const step2Icon = isApproved ? "✓" : isRejected ? "✗" : "⏳";
             const step3Icon = isApproved ? "👑" : isRejected ? "✗" : "🔒";
+            const serviceSlugOrId = encodeURIComponent(claim.serviceSlug || claim.serviceId);
 
             return `
               <div class="claim-timeline-card">
                 <div class="claim-timeline-header">
                   <div>
                     <h3 class="claimed-name" style="margin: 0; font-size: var(--font-size-base); font-weight: 700;">
-                      ${claim.serviceName}
+                      ${escapeHtml(claim.serviceName)}
                     </h3>
                     <div class="text-muted" style="font-size: 0.75rem; margin-top: 2px;">
-                      ID: ${claim.serviceId} · CIF/NIF: ${claim.businessTaxId || "Acreditado"}
+                      ID: ${escapeHtml(claim.serviceId)} · CIF/NIF: ${escapeHtml(claim.businessTaxId || "Acreditado")}
                     </div>
                   </div>
-                  <span class="badge ${badgeClass}">${claim.status.toUpperCase()}</span>
+                  <span class="badge ${badgeClass}">${escapeHtml(claim.status.toUpperCase())}</span>
                 </div>
 
                 <!-- 3-Step Visual Timeline -->
                 <div class="claim-timeline-track">
                   <div class="claim-track-step step-completed">
                     <span class="step-circle">✓</span>
-                    <span class="step-title">${labels.stepSubmitted}</span>
+                    <span class="step-title">${escapeHtml(labels.stepSubmitted)}</span>
                   </div>
                   <div class="claim-track-line ${isApproved ? "line-completed" : ""}"></div>
                   <div class="claim-track-step step-${step2Status}">
                     <span class="step-circle">${step2Icon}</span>
-                    <span class="step-title">${labels.stepAudit}</span>
+                    <span class="step-title">${escapeHtml(labels.stepAudit)}</span>
                   </div>
                   <div class="claim-track-line ${isApproved ? "line-completed" : ""}"></div>
                   <div class="claim-track-step step-${step3Status}">
                     <span class="step-circle">${step3Icon}</span>
-                    <span class="step-title">${labels.stepResolution}</span>
+                    <span class="step-title">${escapeHtml(labels.stepResolution)}</span>
                   </div>
                 </div>
 
                 <p class="claimed-audit-text" style="margin: var(--space-xs, 0.5rem) 0 var(--space-sm, 0.75rem);">
-                  ${auditText}
+                  ${escapeHtml(auditText)}
+                  ${isRejected && claim.decisionNotes ? `<br /><strong style="color: var(--color-danger, #ef4444);">Motivo:</strong> ${escapeHtml(claim.decisionNotes)}` : ""}
                 </p>
 
                 <div class="claim-timeline-actions" style="display: flex; gap: 8px; flex-wrap: wrap;">
                   ${
                     isApproved
-                      ? `<a href="${labels.prefix}dashboard/manager" class="btn btn-primary btn-sm">${labels.manage}</a>
-                         <a href="${labels.prefix}servicios/${claim.serviceId}" class="btn btn-outline-secondary btn-sm" target="_blank">Ver Ficha Pública ↗</a>`
-                      : `<a href="${labels.prefix}servicios/${claim.serviceId}" class="btn btn-outline-secondary btn-sm">Ver Ficha</a>`
+                      ? `<a href="${labels.prefix}dashboard" class="btn btn-primary btn-sm">${escapeHtml(labels.manage)}</a>
+                         <a href="${labels.prefix}servicios/${serviceSlugOrId}" class="btn btn-outline-secondary btn-sm" target="_blank">Ver Ficha Pública ↗</a>`
+                      : `<a href="${labels.prefix}servicios/${serviceSlugOrId}" class="btn btn-outline-secondary btn-sm">Ver Ficha</a>`
                   }
                 </div>
               </div>
@@ -998,6 +1012,197 @@ const AVATAR_PRESETS = ["👤", "🚀", "⚡", "👑", "🦊", "🦉", "🎨", "
         statusBadge.textContent = "Sin Negocio";
         statusBadge.className = "badge badge-secondary";
       }
+    }
+  }
+
+  function loadUserPurchaseHistory(uid: string) {
+    const prefix = getProfilePrefix();
+    const invoicesContainer = document.getElementById("invoices-list-container");
+    const cancelledCard = document.getElementById("cancelled-history-card");
+    const cancelledContainer = document.getElementById("cancelled-list-container");
+
+    if (invoicesContainer) {
+      try {
+        const allTx: any[] = JSON.parse(localStorage.getItem("user_honor_transactions") || "[]");
+        const userTxKey = uid ? `sm_user_${uid}_transactions` : null;
+        const userSpecificTx: any[] = userTxKey ? JSON.parse(localStorage.getItem(userTxKey) || "[]") : [];
+
+        const mergedMap = new Map<string, any>();
+        [...userSpecificTx, ...allTx].forEach((tx) => {
+          if (tx && tx.invoiceId) mergedMap.set(tx.invoiceId, tx);
+        });
+        const transactions = Array.from(mergedMap.values());
+
+        if (transactions.length === 0) {
+          invoicesContainer.innerHTML = `
+            <div class="empty-invoices-box">
+              <span class="empty-invoice-icon">🧾</span>
+              <p>Aún no tienes ninguna factura oficial ni aportación completada.</p>
+              <a href="${prefix}cuadro-de-honor" class="btn btn-primary btn-sm">👑 Explorar Cuadro de Honor & Aupar</a>
+            </div>
+          `;
+        } else {
+          invoicesContainer.innerHTML = transactions
+            .map(
+              (tx) => `
+            <div class="invoice-item-card card card-glass">
+              <div class="invoice-card-top">
+                <div class="invoice-identity">
+                  <span class="invoice-chip-badge">✅ Factura Oficial</span>
+                  <code class="invoice-num-code">${escapeHtml(tx.invoiceId || "INV-HONOR")}</code>
+                </div>
+                <strong class="invoice-price-total">${Number(tx.amount || 0).toFixed(2)}€</strong>
+              </div>
+
+              <div class="invoice-details-grid">
+                <div class="inv-col">
+                  <span class="inv-lbl">Comercio Impulsado:</span>
+                  <strong class="inv-val">
+                    <a href="${prefix}servicios/${encodeURIComponent(String(tx.slug || ""))}" class="inv-link">${escapeHtml(tx.serviceName || "Comercio de Mallorca")} →</a>
+                  </strong>
+                </div>
+                <div class="inv-col">
+                  <span class="inv-lbl">Desglose Fiscal:</span>
+                  <span class="inv-val">Base: ${Number(tx.subtotal || 0).toFixed(2)}€ + IVA (21%): ${Number(tx.tax || 0).toFixed(2)}€</span>
+                </div>
+                <div class="inv-col">
+                  <span class="inv-lbl">Fecha & Hora:</span>
+                  <span class="inv-val">${tx.at ? escapeHtml(new Date(tx.at).toLocaleString("es-ES")) : "Reciente"}</span>
+                </div>
+                <div class="inv-col">
+                  <span class="inv-lbl">Titular / Pagador:</span>
+                  <span class="inv-val">${escapeHtml(tx.backerName || "Usuario")}${tx.isB2B && tx.b2bLegalName ? ` (${escapeHtml(tx.b2bLegalName)} - ${escapeHtml(tx.b2bTaxId || "")})` : ""}</span>
+                </div>
+              </div>
+
+              <div class="invoice-footer-actions">
+                <button type="button" class="btn btn-secondary btn-xs btn-print-single-invoice" data-invoice="${escapeHtml(tx.invoiceId || "")}">
+                  🖨️ Imprimir Factura / Guardar PDF
+                </button>
+                <a href="${prefix}cuadro-de-honor" class="btn btn-outline-secondary btn-xs">
+                  👑 Ver en Cuadro de Honor
+                </a>
+              </div>
+            </div>
+          `,
+            )
+            .join("");
+
+          document.querySelectorAll(".btn-print-single-invoice").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              window.print();
+            });
+          });
+        }
+      } catch (txErr) {
+        console.warn("Could not load invoices:", txErr);
+      }
+    }
+
+    try {
+      const guestCancelled: any[] = JSON.parse(localStorage.getItem("sm_cancelled_transactions_guest") || "[]");
+      const cancelledKey = uid ? `sm_user_${uid}_cancelled_transactions` : null;
+      let cancelledList: any[] = cancelledKey ? JSON.parse(localStorage.getItem(cancelledKey) || "[]") : guestCancelled;
+
+      if (cancelledKey && guestCancelled.length > 0) {
+        cancelledList = [...guestCancelled, ...cancelledList];
+        localStorage.setItem(cancelledKey, JSON.stringify(cancelledList.slice(0, 25)));
+        localStorage.removeItem("sm_cancelled_transactions_guest");
+      }
+
+      if (cancelledList.length > 0 && cancelledCard && cancelledContainer) {
+        cancelledCard.style.display = "block";
+        cancelledContainer.innerHTML = cancelledList
+          .map(
+            (c) => `
+          <div class="cancelled-item-row">
+            <span class="cancelled-icon">ℹ️</span>
+            <div class="cancelled-text">
+              <strong>${c.serviceSlug ? escapeHtml(String(c.serviceSlug).replace(/-/g, " ").toUpperCase()) : "Gestión cancelada"}</strong>
+              <span class="cancelled-date">${c.at ? escapeHtml(new Date(c.at).toLocaleString("es-ES")) : ""} · ${escapeHtml(c.reason || "Sin cargo bancario")}</span>
+            </div>
+            <a href="${prefix}cuadro-de-honor" class="btn btn-secondary btn-xs">🔄 Reintentar</a>
+          </div>
+        `,
+          )
+          .join("");
+      }
+    } catch (cErr) {
+      console.warn("Could not load cancelled list:", cErr);
+    }
+  }
+
+  function loadUserLegalConsentStatus(uid: string) {
+    try {
+      const legalVerEl = document.getElementById("profile-legal-version");
+      const legalStatusEl = document.getElementById("profile-legal-status");
+      const legalDateEl = document.getElementById("profile-legal-date");
+      const btnDownloadCert = document.getElementById("btn-download-consent-cert");
+
+      if (legalVerEl) legalVerEl.textContent = `v${CURRENT_LEGAL_VERSION}`;
+
+      let consent = uid ? getUserLegalConsent(uid) : null;
+      if (!consent && uid) {
+        consent = recordUserLegalConsent(uid, "profile", ["terms", "privacy", "cookies"]);
+      }
+
+      if (consent) {
+        if (legalStatusEl) {
+          if (consent.version === CURRENT_LEGAL_VERSION) {
+            legalStatusEl.textContent = "✅ Al día con la normativa vigente";
+            legalStatusEl.className = "legal-status-val text-success";
+          } else {
+            legalStatusEl.textContent = `⚠️ Requiere actualización (Tu versión: v${consent.version})`;
+            legalStatusEl.className = "legal-status-val text-warning";
+          }
+        }
+        if (legalDateEl && consent.acceptedAt) {
+          legalDateEl.textContent = new Date(consent.acceptedAt).toLocaleString("es-ES");
+        }
+
+        btnDownloadCert?.addEventListener("click", () => {
+          const certText = generateConsentAuditCertificate(consent!);
+          const blob = new Blob([certText], { type: "text/plain;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `Certificado_RGPD_${uid || "usuario"}.txt`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        });
+      }
+    } catch (legalErr) {
+      console.warn("Could not load legal consent:", legalErr);
+    }
+  }
+
+  // --- Handle URL parameters for Post-Payment Boost / Claimed Redirect ---
+  try {
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get("boostSuccess") === "1") {
+      const tabBusiness = document.getElementById("tab-business");
+      const boostBanner = document.getElementById("boost-success-banner");
+      const boostAmountLabel = document.getElementById("boost-amount-label");
+      const boostSlugLabel = document.getElementById("boost-slug-label");
+
+      if (tabBusiness) {
+        document.querySelectorAll(".profile-tab").forEach((t) => t.classList.remove("active"));
+        document.querySelectorAll(".profile-tab-panel").forEach((p) => p.classList.remove("active"));
+        tabBusiness.classList.add("active");
+        const panel = document.getElementById("panel-business");
+        if (panel) panel.classList.add("active");
+      }
+
+      if (boostBanner) {
+        boostBanner.style.display = "block";
+        if (boostAmountLabel) boostAmountLabel.textContent = `Importe: ${urlParams.get("amount") || "1"}€`;
+        if (boostSlugLabel) {
+          boostSlugLabel.textContent = `Comercio: ${decodeURIComponent(urlParams.get("slug") || "Mallorca")}`;
+        }
+      }
+      showSuccess("¡Aportación e impulso popular completado con éxito!");
     }
 
     // Populate displacement alerts (Rivalry & Outbid Engine)
@@ -1031,10 +1236,11 @@ const AVATAR_PRESETS = ["👤", "🚀", "⚡", "👑", "🦊", "🦉", "🎨", "
 
     // Populate favorites and backed businesses
     const favsBoostedList = document.getElementById("favs-boosted-list");
+    const safePrefix = getProfilePrefix();
     if (favsBoostedList) {
       const favs: string[] = JSON.parse(localStorage.getItem("user_favorites") || "[]");
       if (favs.length === 0) {
-        favsBoostedList.innerHTML = `<div class="empty-favs-txt">Aún no has impulsado ningún comercio. <a href="/es/servicios" class="link-gold">Explorar el catálogo →</a></div>`;
+        favsBoostedList.innerHTML = `<div class="empty-favs-txt">Aún no has impulsado ningún comercio. <a href="${safePrefix}servicios" class="link-gold">Explorar el catálogo →</a></div>`;
       } else {
         favsBoostedList.innerHTML = favs
           .map(
@@ -1042,10 +1248,10 @@ const AVATAR_PRESETS = ["👤", "🚀", "⚡", "👑", "🦊", "🦉", "🎨", "
           <div class="fav-boost-item card card-glass">
             <span class="fav-icon">❤️</span>
             <div class="fav-info">
-              <strong>${slug.replace(/-/g, " ").toUpperCase()}</strong>
+              <strong>${escapeHtml(String(slug).replace(/-/g, " ").toUpperCase())}</strong>
               <span>Respaldado por la comunidad · Favorito</span>
             </div>
-            <a href="/es/servicios/${slug}" class="btn btn-secondary btn-xs">Ver Ficha →</a>
+            <a href="${safePrefix}servicios/${encodeURIComponent(String(slug))}" class="btn btn-secondary btn-xs">Ver Ficha →</a>
           </div>
         `,
           )
@@ -1063,10 +1269,6 @@ const AVATAR_PRESETS = ["👤", "🚀", "⚡", "👑", "🦊", "🦉", "🎨", "
     const draftDateVal = document.getElementById("draft-date-val");
     const btnResumeDraft = document.getElementById("btn-resume-draft");
     const btnDiscardDraft = document.getElementById("btn-discard-draft");
-
-    const invoicesContainer = document.getElementById("invoices-list-container");
-    const cancelledCard = document.getElementById("cancelled-history-card");
-    const cancelledContainer = document.getElementById("cancelled-list-container");
 
     // Check tab query parameter
     if (urlParams.get("tab") === "purchases" || urlParams.get("tab") === "invoices") {
@@ -1113,166 +1315,9 @@ const AVATAR_PRESETS = ["👤", "🚀", "⚡", "👑", "🦊", "🦉", "🎨", "
       console.warn("Could not load draft:", draftErr);
     }
 
-    // 2. Populate Confirmed Official Invoices (Financial History)
-    if (invoicesContainer) {
-      try {
-        const allTx: any[] = JSON.parse(localStorage.getItem("user_honor_transactions") || "[]");
-        // Also check user private storage if user is logged in
-        const userTxKey = currentUser?.uid ? `sm_user_${currentUser.uid}_transactions` : null;
-        const userSpecificTx: any[] = userTxKey ? JSON.parse(localStorage.getItem(userTxKey) || "[]") : [];
+    // 2 & 3. Confirmed Official Invoices + Cancelled Transactions se cargan vía loadUserPurchaseHistory(uid) desde onAuthStateChanged.
 
-        // Merge and deduplicate by invoiceId
-        const mergedMap = new Map<string, any>();
-        [...userSpecificTx, ...allTx].forEach((tx) => {
-          if (tx && tx.invoiceId) mergedMap.set(tx.invoiceId, tx);
-        });
-        const transactions = Array.from(mergedMap.values());
-
-        if (transactions.length === 0) {
-          invoicesContainer.innerHTML = `
-            <div class="empty-invoices-box">
-              <span class="empty-invoice-icon">🧾</span>
-              <p>Aún no tienes ninguna factura oficial ni aportación completada.</p>
-              <a href="${prefix}cuadro-de-honor" class="btn btn-primary btn-sm">👑 Explorar Cuadro de Honor & Aupar</a>
-            </div>
-          `;
-        } else {
-          invoicesContainer.innerHTML = transactions
-            .map(
-              (tx) => `
-            <div class="invoice-item-card card card-glass">
-              <div class="invoice-card-top">
-                <div class="invoice-identity">
-                  <span class="invoice-chip-badge">✅ Factura Oficial</span>
-                  <code class="invoice-num-code">${tx.invoiceId || "INV-HONOR"}</code>
-                </div>
-                <strong class="invoice-price-total">${Number(tx.amount || 0).toFixed(2)}€</strong>
-              </div>
-
-              <div class="invoice-details-grid">
-                <div class="inv-col">
-                  <span class="inv-lbl">Comercio Impulsado:</span>
-                  <strong class="inv-val">
-                    <a href="${prefix}servicios/${tx.slug || ""}" class="inv-link">${tx.serviceName || "Comercio de Mallorca"} →</a>
-                  </strong>
-                </div>
-                <div class="inv-col">
-                  <span class="inv-lbl">Desglose Fiscal:</span>
-                  <span class="inv-val">Base: ${Number(tx.subtotal || 0).toFixed(2)}€ + IVA (21%): ${Number(tx.tax || 0).toFixed(2)}€</span>
-                </div>
-                <div class="inv-col">
-                  <span class="inv-lbl">Fecha & Hora:</span>
-                  <span class="inv-val">${tx.at ? new Date(tx.at).toLocaleString("es-ES") : "Reciente"}</span>
-                </div>
-                <div class="inv-col">
-                  <span class="inv-lbl">Titular / Pagador:</span>
-                  <span class="inv-val">${tx.backerName || "Usuario"}${tx.isB2B && tx.b2bLegalName ? ` (${tx.b2bLegalName} - ${tx.b2bTaxId || ""})` : ""}</span>
-                </div>
-              </div>
-
-              <div class="invoice-footer-actions">
-                <button type="button" class="btn btn-secondary btn-xs btn-print-single-invoice" data-invoice="${tx.invoiceId}">
-                  🖨️ Imprimir Factura / Guardar PDF
-                </button>
-                <a href="${prefix}cuadro-de-honor" class="btn btn-outline-secondary btn-xs">
-                  👑 Ver en Cuadro de Honor
-                </a>
-              </div>
-            </div>
-          `,
-            )
-            .join("");
-
-          // Add print handlers to buttons
-          document.querySelectorAll(".btn-print-single-invoice").forEach((btn) => {
-            btn.addEventListener("click", () => {
-              window.print();
-            });
-          });
-        }
-      } catch (txErr) {
-        console.warn("Could not load invoices:", txErr);
-      }
-    }
-
-    // 3. Populate Cancelled Transactions (No charge made, full audit record)
-    try {
-      const guestCancelled: any[] = JSON.parse(localStorage.getItem("sm_cancelled_transactions_guest") || "[]");
-      const cancelledKey = currentUser?.uid ? `sm_user_${currentUser.uid}_cancelled_transactions` : null;
-      let cancelledList: any[] = cancelledKey ? JSON.parse(localStorage.getItem(cancelledKey) || "[]") : guestCancelled;
-
-      if (cancelledKey && guestCancelled.length > 0) {
-        cancelledList = [...guestCancelled, ...cancelledList];
-        localStorage.setItem(cancelledKey, JSON.stringify(cancelledList.slice(0, 25)));
-        localStorage.removeItem("sm_cancelled_transactions_guest");
-      }
-
-      if (cancelledList.length > 0 && cancelledCard && cancelledContainer) {
-        cancelledCard.style.display = "block";
-        cancelledContainer.innerHTML = cancelledList
-          .map(
-            (c) => `
-          <div class="cancelled-item-row">
-            <span class="cancelled-icon">ℹ️</span>
-            <div class="cancelled-text">
-              <strong>${c.serviceSlug ? c.serviceSlug.replace(/-/g, " ").toUpperCase() : "Gestión cancelada"}</strong>
-              <span class="cancelled-date">${c.at ? new Date(c.at).toLocaleString("es-ES") : ""} · ${c.reason || "Sin cargo bancario"}</span>
-            </div>
-            <a href="${prefix}cuadro-de-honor" class="btn btn-secondary btn-xs">🔄 Reintentar</a>
-          </div>
-        `,
-          )
-          .join("");
-      }
-    } catch (cErr) {
-      console.warn("Could not load cancelled list:", cErr);
-    }
-
-    // 4. Populate Legal Consent & RGPD Compliance Status
-    try {
-      const legalVerEl = document.getElementById("profile-legal-version");
-      const legalStatusEl = document.getElementById("profile-legal-status");
-      const legalDateEl = document.getElementById("profile-legal-date");
-      const btnDownloadCert = document.getElementById("btn-download-consent-cert");
-
-      if (legalVerEl) legalVerEl.textContent = `v${CURRENT_LEGAL_VERSION}`;
-
-      let consent = currentUser?.uid ? getUserLegalConsent(currentUser.uid) : null;
-      if (!consent && currentUser?.uid) {
-        // Registrar consentimiento inicial si el usuario está autenticado y aún no tenía registro
-        consent = recordUserLegalConsent(currentUser.uid, "profile", ["terms", "privacy", "cookies"]);
-      }
-
-      if (consent) {
-        if (legalStatusEl) {
-          if (consent.version === CURRENT_LEGAL_VERSION) {
-            legalStatusEl.textContent = "✅ Al día con la normativa vigente";
-            legalStatusEl.className = "legal-status-val text-success";
-          } else {
-            legalStatusEl.textContent = `⚠️ Requiere actualización (Tu versión: v${consent.version})`;
-            legalStatusEl.className = "legal-status-val text-warning";
-          }
-        }
-        if (legalDateEl && consent.acceptedAt) {
-          legalDateEl.textContent = new Date(consent.acceptedAt).toLocaleString("es-ES");
-        }
-
-        btnDownloadCert?.addEventListener("click", () => {
-          const certText = generateConsentAuditCertificate(consent!);
-          const blob = new Blob([certText], { type: "text/plain;charset=utf-8" });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = `Certificado_RGPD_${currentUser?.uid || "usuario"}.txt`;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          URL.revokeObjectURL(url);
-        });
-      }
-    } catch (legalErr) {
-      console.warn("Could not load legal consent:", legalErr);
-    }
+    // 4. Legal Consent & RGPD Compliance Status se carga vía loadUserLegalConsentStatus(uid) desde onAuthStateChanged.
   } catch (err) {
     console.warn("Profile params handling warning:", err);
   }

@@ -8,6 +8,8 @@ import {
 import { createDisplacementAlert } from "../../../lib/displacementNotificationEngine";
 import { applyConfirmedBid, isBidAlreadyProcessed } from "../../../lib/honorBoardStore";
 import { getServiceById } from "../../../data/services";
+import { db, isFirebaseConfigured } from "../../../lib/firebase";
+import { findServiceBySlugOrIdWithOverrides } from "../../../lib/serviceOverrides";
 import { getD1Binding, logToD1 } from "../../../lib/d1Logger";
 import type { HonorCategory } from "../../../lib/honorBoardEngine";
 
@@ -103,6 +105,21 @@ export const POST: APIRoute = async ({ request, locals }) => {
         const serviceSlug = session.metadata?.serviceSlug || "";
         const invoiceId = session.metadata?.invoiceId || `INV-HONOR-${Date.now().toString(36).toUpperCase()}`;
         const amountEuros = session.amount_total ? session.amount_total / 100 : Number(session.metadata?.amount || 0);
+        const mode: unknown = session.metadata?.mode;
+
+        if (mode !== "community_boost" && mode !== "owner_bid") {
+          await logToD1(d1Binding, {
+            level: "SECURITY",
+            category: "PAYMENT",
+            message: "Webhook de Stripe con un modo de transacción no reconocido; no se aplicó al Cuadro de Honor.",
+            status: 400,
+            metadata: { stripeSessionId: session.id, serviceId, idempotencyKey },
+          });
+          return new Response(
+            JSON.stringify({ received: true, note: "Modo de transacción no reconocido; pago no aplicado." }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
 
         // Anti-Replay: Si ya fue procesado en memoria o persistido en D1, no repetir
         const alreadyInD1 = await isBidAlreadyProcessed(d1Binding, idempotencyKey);
@@ -136,8 +153,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
         // Sin este paso el podio quedaba congelado para siempre: el pago se
         // registraba en el ledger, pero ninguna entrada llegaba a `honor_spots`.
         const category = resolveCategory(session.metadata?.category);
-        const service = getServiceById(serviceSlug || serviceId);
-        const bidMode = session.metadata?.mode === "community_boost" ? "community_boost" : "owner_bid";
+        const service = await findServiceBySlugOrIdWithOverrides(
+          isFirebaseConfigured ? db : undefined,
+          serviceSlug || serviceId,
+          getServiceById,
+        );
+        const bidMode = mode;
         const sponsorName = session.metadata?.sponsorName || "Vecino de Mallorca";
         const sponsorMessage = session.metadata?.sponsorMessage || undefined;
 

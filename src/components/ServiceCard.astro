@@ -12,9 +12,11 @@ interface Props {
   currentLocale: "es" | "en" | "ca" | "de";
   getLangPrefix: (locale: "es" | "en" | "ca" | "de") => string;
   translations: Record<string, string>;
+  honorPosition?: number;
+  honorBidEuros?: number;
 }
 
-const { service, currentLocale, getLangPrefix, translations } = Astro.props;
+const { service, currentLocale, getLangPrefix, translations, honorPosition, honorBidEuros } = Astro.props;
 const prefix = getLangPrefix(currentLocale);
 const category = CATEGORIES.find((c) => c.id === service.category);
 const zone = MALLORCA_ZONES.find((z) => z.id === service.zone);
@@ -56,6 +58,17 @@ const smartCta = getSmartActionCta(
       className="card-media-img"
     />
     <div class="media-badges">
+      {
+        honorPosition && (
+          <span
+            class="badge badge-honor-spot"
+            style="background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff; font-weight: 800; box-shadow: 0 2px 8px rgba(245, 158, 11, 0.35);"
+            title={honorBidEuros ? `Cuadro de Honor · Puja actual ${honorBidEuros.toFixed(2)}€` : "Cuadro de Honor"}
+          >
+            👑 #{honorPosition} Cuadro de Honor
+          </span>
+        )
+      }
       {
         (service.featured || service.trustLevel === "level_3_official") && (
           <span

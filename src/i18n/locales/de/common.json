@@ -69,5 +69,17 @@
   "500.retry": "Jetzt erneut versuchen",
   "500.backHome": "Zur Startseite",
   "500.exploreServices": "Dienstleistungen entdecken",
-  "nav.section.explore": "Entdecken"
+  "nav.section.explore": "Entdecken",
+  "admin.payments.tab": "Zahlungen und Buchhaltung",
+  "admin.payments.summary": "Buchhaltungsübersicht",
+  "admin.payments.confirmed": "Bestätigt",
+  "admin.payments.sandbox": "Sandbox erfasst",
+  "admin.payments.rejected": "Abgelehnt",
+  "admin.payments.tax": "Geschätzte MwSt. (21 %)",
+  "admin.payments.title": "Zahlungen und Rechnungen der Ehrentafel",
+  "admin.payments.loading": "Transaktionen werden geladen...",
+  "admin.payments.filter": "Transaktionen filtern",
+  "admin.payments.all": "Alle",
+  "admin.payments.refresh": "Aktualisieren",
+  "admin.payments.export": "CSV exportieren"
 }

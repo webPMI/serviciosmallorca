@@ -74,7 +74,52 @@ describe("🛡️ Firestore Security Rules — invariantes críticas (GR-13)", (
 
   it("foro: creación anclada a authorUid y límites de longitud en contenido", () => {
     expect(RULES).toMatch(/match \/forum_topics\/\{topicId\}\s*\{[\s\S]*?authorUid\s*==\s*request\.auth\.uid/);
-    expect(RULES).toMatch(/withinLength\([^)]*10000\)/);
+    // El contenido del tema está acotado a 10000 chars (rules + FORUM_LIMITS)
+    expect(RULES).toMatch(/content\.size\(\)\s*<=\s*10000/);
+    expect(RULES).toMatch(/content\.size\(\)\s*>=\s*15/);
+  });
+
+  it("foro topics: create exige contadores a 0, whitelist de campos y categoría válida", () => {
+    const block = RULES.match(/match \/forum_topics\/\{topicId\}\s*\{[\s\S]*?\n    \}/);
+    expect(block).toBeTruthy();
+    const createSection = block?.[0].split("allow update")[0] ?? "";
+    expect(createSection).toContain("hasOnly(forumTopicFields())");
+    expect(createSection).toContain("isForumCategory(request.resource.data.category)");
+    expect(createSection).toContain("request.resource.data.repliesCount == 0");
+    expect(createSection).toContain("request.resource.data.likesCount == 0");
+    expect(createSection).toContain("request.resource.data.likedUsers.size() == 0");
+    expect(createSection).toContain("request.resource.data.title.size() >= 5");
+    expect(createSection).toContain("request.resource.data.title.size() <= 150");
+  });
+
+  it("foro topics: like toggle solo admite delta ±1 del uid propio y likesCount == likedUsers.size()", () => {
+    const block = RULES.match(/match \/forum_topics\/\{topicId\}\s*\{[\s\S]*?\n    \}/);
+    expect(block?.[0]).toContain("request.resource.data.likesCount == request.resource.data.likedUsers.size()");
+    expect(block?.[0]).toContain("request.resource.data.likedUsers.hasAll(resource.data.likedUsers)");
+    expect(block?.[0]).toContain("resource.data.likedUsers.hasAll(request.resource.data.likedUsers)");
+    expect(block?.[0]).toContain("!(request.auth.uid in resource.data.likedUsers)");
+    expect(block?.[0]).toContain("repliesCount == resource.data.repliesCount + 1");
+    expect(block?.[0]).toContain("repliesCount == resource.data.repliesCount - 1");
+  });
+
+  it("foro replies: create con whitelist, contadores a 0 y like toggle propio", () => {
+    const block = RULES.match(/match \/forum_replies\/\{replyId\}\s*\{[\s\S]*?\n    \}/);
+    expect(block).toBeTruthy();
+    expect(block?.[0]).toContain("hasOnly(forumReplyFields())");
+    expect(block?.[0]).toContain("request.resource.data.likesCount == 0");
+    expect(block?.[0]).toContain("request.resource.data.likedUsers.size() == 0");
+    expect(block?.[0]).toContain("request.resource.data.content.size() <= 5000");
+    expect(block?.[0]).toContain("request.resource.data.likesCount == request.resource.data.likedUsers.size()");
+  });
+
+  it("forum_reports: create validado (reason enum, reporterUid, status pending) y lectura solo admin/autor", () => {
+    const block = RULES.match(/match \/forum_reports\/\{reportId\}\s*\{[\s\S]*?\n    \}/);
+    expect(block).toBeTruthy();
+    expect(block?.[0]).toContain("request.resource.data.reporterUid == request.auth.uid");
+    expect(block?.[0]).toContain("request.resource.data.status == 'pending'");
+    expect(block?.[0]).toContain("'spam', 'offensive', 'misinformation', 'other'");
+    expect(block?.[0]).toContain("resource.data.reporterUid == request.auth.uid");
+    expect(block?.[0]).toContain("allow update, delete: if isSignedIn() && getUserRole() == 'admin'");
   });
 
   it("prohibición total de escrituras públicas (nunca 'write: if true')", () => {

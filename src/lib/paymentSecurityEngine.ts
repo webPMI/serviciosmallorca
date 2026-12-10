@@ -194,6 +194,86 @@ export function getPaymentGatewayMode(): "live" | "sandbox" {
   return isPaymentsLiveMode() ? "live" : "sandbox";
 }
 
+export interface FirebaseOwnerAuthorization {
+  authorized: boolean;
+  uid?: string;
+  error?: string;
+}
+
+/**
+ * Verifica una sesión Firebase y confirma que el usuario es titular/gestor de la ficha.
+ * La comprobación se realiza con el Identity Toolkit y Firestore REST; nunca se acepta
+ * únicamente el nombre o el uid enviados por el navegador.
+ */
+export async function verifyFirebaseOwnerAuthorization(
+  authorizationHeader: string | null,
+  serviceSlug: string,
+): Promise<FirebaseOwnerAuthorization> {
+  const match = authorizationHeader?.match(/^Bearer\s+(.+)$/i);
+  if (!match?.[1]) {
+    return { authorized: false, error: "Se requiere una sesión autenticada para realizar una puja de titular." };
+  }
+
+  const env = (import.meta as any)?.env || {};
+  const apiKey =
+    env.PUBLIC_FIREBASE_API_KEY ||
+    (typeof process !== "undefined" ? (process as any).env?.PUBLIC_FIREBASE_API_KEY : undefined);
+  const projectId =
+    env.PUBLIC_FIREBASE_PROJECT_ID ||
+    (typeof process !== "undefined" ? (process as any).env?.PUBLIC_FIREBASE_PROJECT_ID : undefined);
+
+  if (!apiKey || !projectId) {
+    return { authorized: false, error: "La autenticación de titulares no está configurada en el servidor." };
+  }
+
+  try {
+    const token = match[1].trim();
+    const accountResponse = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken: token }),
+      },
+    );
+    if (!accountResponse.ok) {
+      return { authorized: false, error: "La sesión de titular no es válida o ha expirado." };
+    }
+
+    const accountData: any = await accountResponse.json();
+    const uid = String(accountData?.users?.[0]?.localId || "");
+    if (!uid) {
+      return { authorized: false, error: "No se pudo identificar al titular autenticado." };
+    }
+
+    const overrideResponse = await fetch(
+      `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/service_overrides/${encodeURIComponent(serviceSlug)}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    );
+
+    if (overrideResponse.status === 404) {
+      return { authorized: false, uid, error: "Esta ficha todavía no tiene un titular reclamado." };
+    }
+    if (!overrideResponse.ok) {
+      return { authorized: false, uid, error: "No se pudo verificar la titularidad de la ficha." };
+    }
+
+    const override: any = await overrideResponse.json();
+    const fields = override?.fields || {};
+    const ownerUid = String(fields.ownerUid?.stringValue || "");
+    const claimedByUid = String(fields.claimedByUid?.stringValue || "");
+    if (ownerUid !== uid && claimedByUid !== uid) {
+      return { authorized: false, uid, error: "La cuenta autenticada no es titular de esta ficha." };
+    }
+
+    return { authorized: true, uid };
+  } catch {
+    return { authorized: false, error: "No se pudo verificar la autenticación del titular." };
+  }
+}
+
 /**
  * Genera una clave de idempotencia única para una sesión de pago.
  */

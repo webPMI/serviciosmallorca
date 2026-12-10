@@ -11,12 +11,12 @@ La mecánica de subasta y el motor (`honorBoardEngine.ts`) estaban completos y t
 **el sistema no funcionaba de extremo a extremo** porque faltaban cuatro piezas de persistencia.
 Todas han sido cerradas:
 
-| Capa | Antes | Ahora |
-| :--- | :--- | :--- |
-| **Persistencia** | `getDefaultHonorSpots()` devolvía 6 listas `[]` hardcodeadas → el tablero siempre vacío | `src/lib/honorBoardStore.ts` persiste en Cloudflare D1 (`honor_spots` + `honor_bids`) |
-| **Aplicación de la puja** | El webhook solo escribía en el ledger; ninguna entrada llegaba al tablero | `webhooks/stripe.ts` llama a `applyConfirmedBid()` y reescribe el podio |
-| **Validación `+1€`** | Se validaba contra el catálogo vacío → la regla era inerte | `create-checkout-session.ts` valida contra el podio real leído de D1 |
-| **Idempotencia** | Solo ledger en memoria (se pierde entre isolates de Workers) | `isBidAlreadyProcessed()` consulta D1 (barrera durable anti-replay) |
+| Capa                      | Antes                                                                                   | Ahora                                                                                 |
+| :------------------------ | :-------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------ |
+| **Persistencia**          | `getDefaultHonorSpots()` devolvía 6 listas `[]` hardcodeadas → el tablero siempre vacío | `src/lib/honorBoardStore.ts` persiste en Cloudflare D1 (`honor_spots` + `honor_bids`) |
+| **Aplicación de la puja** | El webhook solo escribía en el ledger; ninguna entrada llegaba al tablero               | `webhooks/stripe.ts` llama a `applyConfirmedBid()` y reescribe el podio               |
+| **Validación `+1€`**      | Se validaba contra el catálogo vacío → la regla era inerte                              | `create-checkout-session.ts` valida contra el podio real leído de D1                  |
+| **Idempotencia**          | Solo ledger en memoria (se pierde entre isolates de Workers)                            | `isBidAlreadyProcessed()` consulta D1 (barrera durable anti-replay)                   |
 
 ### Flujo de datos actual
 
@@ -49,7 +49,6 @@ GET /cuadro-de-honor (SSR) → loadAllHonorSpots() → Podio real renderizado
    tolerante a fallos: si D1 no está disponible, el sistema degrada a listas vacías.
 
 ---
-
 
 ## 🎯 1. Concepto y Visión General
 
@@ -164,3 +163,18 @@ La plataforma no tiene solo una lista general; cuenta con **6 listas temáticas 
 3. **Visibilidad Pública Inmediata:**
    - Tan pronto como la pasarela confirma el pago (+1€), la base de datos reordena el ranking al instante y el nuevo líder aparece coronado con el borde Diamante en portada y en la página `/cuadro-de-honor`.
 $$
+
+---
+
+## 7. Panel Administrativo de Pagos y Contabilidad
+
+El panel `/dashboard?tab=payments` es una superficie administrativa de solo lectura sobre `honor_bids`.
+
+- Acceso exclusivo: rol `admin` validado también por el endpoint servidor `/api/admin/honor-transactions`.
+- Estados visibles: `sandbox_recorded`, `confirmed` y `rejected`.
+- Resumen: agregados sobre el ledger completo (independientes del filtro y de la paginación): importe confirmado, importe sandbox, importe rechazado y IVA estimado al 21%.
+- Filtros por estado y exportación CSV sin datos bancarios completos.
+- Las celdas del CSV neutralizan prefijos interpretables como fórmulas por hojas de cálculo.
+- La clave de idempotencia se muestra solo en exportaciones administrativas.
+- Stripe sigue siendo la fuente de verdad bancaria; D1 conserva el libro operativo y la conciliación.
+- No se permite modificar importes, facturas ni estados desde el panel: las confirmaciones solo llegan por el webhook firmado.

@@ -3,6 +3,8 @@ import BaseLayout from "../../../layouts/BaseLayout.astro";
 import Navbar from "../../../components/Navbar.astro";
 import Footer from "../../../components/Footer.astro";
 import { getLocaleFromUrl, loadTranslations, getLangPrefix, type Locale } from "../../../i18n";
+import { buildForumStrings, serializeForumStrings } from "../../../lib/forumUi";
+import { getForumTopicBySlug } from "../../../lib/community";
 
 export const prerender = false;
 
@@ -10,49 +12,87 @@ const locale = getLocaleFromUrl(Astro.url) as Locale;
 const { slug } = Astro.params;
 const translations = await loadTranslations(locale);
 const prefix = getLangPrefix(locale);
+const forumStrings = buildForumStrings(translations);
+
+// Meta dinámica SSR (GR-11/SEO): si el tema existe, title/description reales.
+// Cualquier fallo de Firestore degrada al título genérico sin romper la página.
+let topicMeta: { title: string; description: string } | null = null;
+if (slug) {
+  try {
+    const t = await getForumTopicBySlug(slug);
+    if (t && t.title) {
+      topicMeta = {
+        title: t.title,
+        description: t.content.replace(/\s+/g, " ").trim().slice(0, 160),
+      };
+    }
+  } catch {
+    topicMeta = null;
+  }
+}
+
+const pageTitle = topicMeta
+  ? `${topicMeta.title} - ${translations["forum.title"]} - ${translations["site.title"]}`
+  : `${translations["forum.title"]} - ${translations["site.title"]}`;
+const pageDescription = topicMeta?.description || `${translations["forum.title"]} — ${translations["forum.subtitle"]}`;
+
+const jsonLd = topicMeta
+  ? JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "DiscussionForumPosting",
+      headline: topicMeta.title,
+      text: topicMeta.description,
+      url: `https://serviciosmallorca.com${prefix}comunidad/${slug}`,
+      inLanguage: locale,
+    }).replace(/</g, "\\u003c")
+  : null;
 ---
 
-<BaseLayout
-  title={`Debate en la Comunidad - ${translations["site.title"]}`}
-  lang={locale}
-  description="Participa en las conversaciones de la comunidad de Servicios Mallorca."
->
+<BaseLayout title={pageTitle} lang={locale} description={pageDescription}>
   <Navbar currentLocale={locale} translations={translations} getLangPrefix={getLangPrefix} />
 
-  <div class="container topic-detail-container" data-slug={slug} data-locale={locale} id="topic-detail-wrapper">
+  <div
+    class="container topic-detail-container"
+    data-slug={slug}
+    data-locale={locale}
+    data-locale-prefix={prefix}
+    id="topic-detail-wrapper"
+  >
     <div class="breadcrumb">
-      <a href={`${prefix}comunidad`}>← {translations["forum.allTopics"]}</a>
+      <a href={`${prefix}comunidad`}>{translations["forum.allTopics"]}</a>
     </div>
 
     <!-- Main Topic Card -->
     <article class="card topic-main-card" id="topic-main-card">
       <div class="topic-loading">
-        <p>⏳ Cargando conversación...</p>
+        <p>{forumStrings.loadingTopic}</p>
       </div>
     </article>
 
     <!-- Replies & Discussion Thread Section -->
     <section class="replies-section">
       <div class="replies-header">
-        <h2 class="replies-title">💬 {translations["forum.replies"]}</h2>
+        <h2 class="replies-title">{forumStrings.repliesTitle}</h2>
       </div>
 
       <!-- Reply Submission Form -->
       <div class="card reply-form-card">
         <div id="reply-auth-gate" class="auth-gate-inline" style="display: none;">
-          <p>🔒 {translations["forum.loginRequired"]}</p>
-          <a href={`${prefix}login`} class="btn btn-sm btn-primary">🔑 Iniciar Sesión</a>
+          <p>{forumStrings.loginToReply}</p>
+          <a href={`${prefix}login`} class="btn btn-sm btn-primary">{forumStrings.loginLabel}</a>
         </div>
 
         <form id="topic-reply-form" class="reply-form" style="display: none;">
-          <div id="reply-alert-error" class="alert-error" style="display: none;"></div>
+          <div id="reply-alert-error" class="alert-error" style="display: none;" role="alert"></div>
 
           <div class="form-group">
+            <label for="reply-content-input" class="sr-only">{translations["forum.topicContent"]}</label>
             <textarea
               id="reply-content-input"
               class="reply-textarea"
               rows="3"
               required
+              maxlength="5000"
               placeholder={translations["forum.replyPlaceholder"]}></textarea>
           </div>
 
@@ -67,14 +107,18 @@ const prefix = getLangPrefix(locale);
       <!-- Replies List Container -->
       <div id="replies-list-container" class="replies-list-container">
         <div class="replies-loading">
-          <p>⏳ Cargando respuestas...</p>
+          <p>{forumStrings.loadingReplies}</p>
         </div>
       </div>
     </section>
   </div>
 
+  {jsonLd && <script type="application/ld+json" set:html={jsonLd} />}
+
   <Footer translations={translations} currentLocale={locale} getLangPrefix={getLangPrefix} />
 </BaseLayout>
+
+<script type="application/json" id="forum-ui-strings" set:html={serializeForumStrings(forumStrings)} />
 
 <style>
   .topic-detail-container {
@@ -121,6 +165,7 @@ const prefix = getLangPrefix(locale);
     justify-content: space-between;
     align-items: center;
     gap: var(--space-sm);
+    flex-wrap: wrap;
   }
 
   .topic-badge {
@@ -133,11 +178,34 @@ const prefix = getLangPrefix(locale);
     color: var(--color-primary-dark);
   }
 
+  .topic-owner-actions {
+    display: flex;
+    gap: var(--space-xs);
+  }
+
   .topic-title {
     font-size: clamp(1.5rem, 3.5vw, var(--font-size-2xl));
     font-weight: 800;
     line-height: 1.25;
     margin: 0;
+  }
+
+  .topic-title-input,
+  .topic-content-input {
+    width: 100%;
+    padding: 0.6rem 0.8rem;
+    border-radius: var(--border-radius-sm);
+    border: 1px solid var(--color-primary);
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-size: var(--font-size-base);
+    font-family: inherit;
+  }
+
+  .topic-content-input {
+    min-height: 160px;
+    line-height: 1.6;
+    resize: vertical;
   }
 
   .topic-meta-row {
@@ -153,10 +221,17 @@ const prefix = getLangPrefix(locale);
     height: 36px;
     border-radius: 50%;
     background: var(--color-primary-bg);
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     font-size: 1.25rem;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  .avatar-img {
+    object-fit: cover;
+    display: block;
   }
 
   .topic-author-info {
@@ -183,9 +258,16 @@ const prefix = getLangPrefix(locale);
 
   .topic-actions-row {
     display: flex;
-    justify-content: flex-end;
+    justify-content: space-between;
     align-items: center;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
     padding-top: var(--space-sm);
+  }
+
+  .topic-secondary-actions {
+    display: flex;
+    gap: var(--space-xs);
   }
 
   .topic-like-btn {
@@ -208,6 +290,41 @@ const prefix = getLangPrefix(locale);
     background: var(--color-primary-bg);
     border-color: var(--color-primary);
     color: var(--color-primary-dark);
+  }
+
+  .topic-like-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+
+  .mini-action-btn {
+    background: transparent;
+    border: 1px solid var(--color-surface-border);
+    border-radius: var(--border-radius-full);
+    padding: 0.25rem 0.7rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-text-light);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .mini-action-btn:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+  }
+
+  .inline-error {
+    font-size: var(--font-size-xs);
+    color: var(--color-danger, #991b1b);
+    margin-top: var(--space-xs);
+  }
+
+  .edit-actions {
+    display: flex;
+    gap: var(--space-sm);
+    justify-content: flex-end;
+    margin-top: var(--space-sm);
   }
 
   .replies-section {
@@ -286,6 +403,8 @@ const prefix = getLangPrefix(locale);
     justify-content: space-between;
     align-items: center;
     margin-bottom: 0.25rem;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
   }
 
   .reply-author-wrap {
@@ -299,10 +418,12 @@ const prefix = getLangPrefix(locale);
     height: 28px;
     border-radius: 50%;
     background: var(--color-primary-bg);
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     font-size: 0.9rem;
+    overflow: hidden;
+    flex-shrink: 0;
   }
 
   .reply-author-name {
@@ -322,6 +443,96 @@ const prefix = getLangPrefix(locale);
     white-space: pre-wrap;
   }
 
+  .reply-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding-top: var(--space-xs);
+    border-top: 1px solid var(--color-surface-border);
+    margin-top: var(--space-xs);
+  }
+
+  .reply-like-btn {
+    background: transparent;
+    border: none;
+    padding: 0.2rem 0.4rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    border-radius: var(--border-radius-full);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .reply-like-btn:hover,
+  .reply-like-btn.liked {
+    color: var(--color-primary);
+    background: var(--color-primary-bg);
+  }
+
+  .reply-like-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+
+  .reply-secondary-actions {
+    display: flex;
+    gap: var(--space-xs);
+  }
+
+  .report-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    padding: var(--space-sm);
+    border: 1px dashed var(--color-surface-border);
+    border-radius: var(--border-radius-sm);
+    background: var(--color-bg);
+  }
+
+  .report-reasons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+  }
+
+  .report-reason-btn {
+    padding: 0.3rem 0.7rem;
+    border-radius: var(--border-radius-full);
+    border: 1px solid var(--color-surface-border);
+    background: var(--color-surface);
+    font-size: var(--font-size-xs);
+    cursor: pointer;
+    color: var(--color-text-light);
+  }
+
+  .report-reason-btn.selected {
+    border-color: var(--color-primary);
+    color: var(--color-primary-dark);
+    background: var(--color-primary-bg);
+    font-weight: 700;
+  }
+
+  .report-details-input {
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--border-radius-sm);
+    border: 1px solid var(--color-surface-border);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: var(--font-size-xs);
+    font-family: inherit;
+    resize: vertical;
+  }
+
+  .report-actions {
+    display: flex;
+    gap: var(--space-xs);
+    justify-content: flex-end;
+  }
+
   .alert-error {
     background: var(--color-danger-bg, #fef2f2);
     border: 1px solid var(--color-danger-border, #ef4444);
@@ -329,6 +540,18 @@ const prefix = getLangPrefix(locale);
     padding: 0.75rem;
     border-radius: var(--border-radius-sm);
     font-size: var(--font-size-xs);
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 </style>
 
@@ -339,8 +562,29 @@ const prefix = getLangPrefix(locale);
     getForumReplies,
     addForumReply,
     toggleTopicLike,
+    toggleReplyLike,
+    updateForumTopic,
+    updateForumReply,
+    deleteForumTopic,
+    deleteForumReply,
+    createForumReport,
+    ForumRequestError,
+    FORUM_REPORT_REASONS,
     type ForumTopic,
+    type ForumReply,
+    type ForumCategory,
+    type ForumReportReason,
   } from "../../../lib/community";
+  import {
+    getForumStrings,
+    escapeHtml,
+    renderForumAvatar,
+    formatForumDate,
+    FORUM_WRITABLE_CATEGORIES,
+    showForumToast,
+    type ForumUiStrings,
+  } from "../../../lib/forumUi";
+  import { reportClientFailure } from "../../../lib/clientTelemetry";
 
   const wrapper = document.getElementById("topic-detail-wrapper");
   const slug = wrapper?.getAttribute("data-slug") || "";
@@ -348,56 +592,499 @@ const prefix = getLangPrefix(locale);
   const repliesContainer = document.getElementById("replies-list-container");
 
   const replyAuthGate = document.getElementById("reply-auth-gate");
-  const topicReplyForm = document.getElementById("topic-reply-form") as HTMLFormElement;
-  const replyContentInput = document.getElementById("reply-content-input") as HTMLTextAreaElement;
-  const submitReplyBtn = document.getElementById("submit-reply-btn") as HTMLButtonElement;
+  const topicReplyForm = document.getElementById("topic-reply-form") as HTMLFormElement | null;
+  const replyContentInput = document.getElementById("reply-content-input") as HTMLTextAreaElement | null;
+  const submitReplyBtn = document.getElementById("submit-reply-btn") as HTMLButtonElement | null;
   const replyAlertError = document.getElementById("reply-alert-error");
 
   const locale = wrapper?.getAttribute("data-locale") || "es";
-  const dateLocale = locale === "en" ? "en-GB" : locale === "de" ? "de-DE" : locale === "ca" ? "ca-ES" : "es-ES";
+  const prefix = wrapper?.getAttribute("data-locale-prefix") || "/";
+  const strings: ForumUiStrings = getForumStrings();
 
-  let currentTopic: ForumTopic | null = null;
-
-  const categoryLabels: Record<string, Record<string, string>> = {
-    recomendaciones: {
-      es: "⭐ Recomendaciones",
-      en: "⭐ Recommendations",
-      ca: "⭐ Recomanacions",
-      de: "⭐ Empfehlungen",
-    },
-    preguntas: {
-      es: "❓ Preguntas & Dudas",
-      en: "❓ Questions & Q&A",
-      ca: "❓ Preguntes & Dubtes",
-      de: "❓ Fragen & Antworten",
-    },
-    experiencias: { es: "✨ Experiencias", en: "✨ Experiences", ca: "✨ Experiències", de: "✨ Erfahrungen" },
-    guias: { es: "🗺️ Guías Locales", en: "🗺️ Local Guides", ca: "🗺️ Guies Locals", de: "🗺️ Lokale Guides" },
-    emprendimientos: {
-      es: "🚀 Emprendimiento",
-      en: "🚀 Startups & Business",
-      ca: "🚀 Emprenedoria",
-      de: "🚀 Unternehmen & Startups",
-    },
-    rutas: {
-      es: "🧭 Rutas & Rincones",
-      en: "🧭 Routes & Spots",
-      ca: "🧭 Rutes & Racons",
-      de: "🧭 Routen & Geheimtipps",
-    },
+  // Labels de categoría: emoji decorativo + texto i18n
+  const categoryEmojis: Record<string, string> = {
+    recomendaciones: "⭐",
+    preguntas: "❓",
+    experiencias: "✨",
+    guias: "🗺️",
+    emprendimientos: "🚀",
+    rutas: "🧭",
   };
 
+  const reasonLabels: Record<ForumReportReason, string> = {
+    spam: strings.reportSpam,
+    offensive: strings.reportOffensive,
+    misinformation: strings.reportMisinformation,
+    other: strings.reportOther,
+  };
+
+  let currentTopic: ForumTopic | null = null;
+  let replies: ForumReply[] = [];
+
+  /** Traduce un error del foro a un mensaje i18n (ForumRequestError tiene code). */
+  function forumErrorMessage(err: unknown, fallbackPrefix: string): string {
+    if (err instanceof ForumRequestError) {
+      if (err.code === "rate_limited") return strings.rateLimited;
+      if (err.code === "content_too_long") return strings.contentTooLong;
+      if (err.code === "empty_content") return strings.fieldsRequired;
+    }
+    const detail = err instanceof Error ? err.message : String(err);
+    return `${fallbackPrefix}: ${detail}`;
+  }
+
+  function catBadge(category: string): string {
+    const emoji = categoryEmojis[category] || "💬";
+    const label = strings.catLabels?.[category] || category;
+    return `${emoji} ${escapeHtml(label)}`;
+  }
+
+  // ---------------------------------------------------------------------------
   // Auth gate listener for reply box
+  // ---------------------------------------------------------------------------
   auth.onAuthStateChanged((user) => {
     if (user) {
       if (replyAuthGate) replyAuthGate.style.display = "none";
       if (topicReplyForm) topicReplyForm.style.display = "flex";
+      // Re-render para mostrar/ocultar acciones de autor
+      if (currentTopic) renderTopicCard(currentTopic);
+      renderReplies();
     } else {
       if (replyAuthGate) replyAuthGate.style.display = "flex";
       if (topicReplyForm) topicReplyForm.style.display = "none";
     }
   });
 
+  // ---------------------------------------------------------------------------
+  // Topic card rendering
+  // ---------------------------------------------------------------------------
+  function renderTopicCard(topic: ForumTopic) {
+    if (!topicMainCard) return;
+    const user = auth.currentUser;
+    const hasLiked = user ? topic.likedUsers.includes(user.uid) : false;
+    const dateStr = formatForumDate(topic.createdAt, locale, {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+    const isOwner = Boolean(user && user.uid === topic.authorUid);
+
+    topicMainCard.innerHTML = `
+      <div class="topic-header-row">
+        <span class="topic-badge">${catBadge(topic.category)}</span>
+        ${
+          isOwner
+            ? `<div class="topic-owner-actions">
+          <button type="button" class="mini-action-btn" id="topic-edit-btn">${escapeHtml(strings.editLabel)}</button>
+          <button type="button" class="mini-action-btn" id="topic-delete-btn">${escapeHtml(strings.deleteLabel)}</button>
+        </div>`
+            : ""
+        }
+      </div>
+      <h1 class="topic-title" id="topic-title-view">${escapeHtml(topic.title)}</h1>
+      <div class="topic-meta-row">
+        ${renderForumAvatar(topic.authorAvatar, "topic-author-avatar")}
+        <div class="topic-author-info">
+          <span class="topic-author-name">${escapeHtml(topic.authorName)}</span>
+          <span class="topic-created-date">${dateStr}</span>
+        </div>
+      </div>
+      <div class="topic-body-content" id="topic-body-view">${escapeHtml(topic.content)}</div>
+      <div class="topic-actions-row">
+        <button
+          type="button"
+          id="topic-like-action-btn"
+          class="topic-like-btn ${hasLiked ? "liked" : ""}"
+          aria-pressed="${hasLiked}"
+        >
+          <span>👍 ${escapeHtml(strings.likeLabel)} (${topic.likesCount || 0})</span>
+        </button>
+        <div class="topic-secondary-actions">
+          <button type="button" class="mini-action-btn" id="topic-report-btn">${escapeHtml(strings.reportButton)}</button>
+        </div>
+      </div>
+      <div id="topic-like-error" class="inline-error" style="display:none;"></div>
+      <div id="topic-edit-panel" style="display:none;"></div>
+      <div id="topic-report-slot"></div>
+    `;
+
+    attachTopicActions(topic);
+  }
+
+  function attachTopicActions(topic: ForumTopic) {
+    const likeBtn = document.getElementById("topic-like-action-btn") as HTMLButtonElement | null;
+    likeBtn?.addEventListener("click", async () => {
+      const user = auth.currentUser;
+      if (!user) {
+        const errEl = document.getElementById("topic-like-error");
+        if (errEl) {
+          errEl.textContent = strings.loginToVote;
+          errEl.style.display = "block";
+        }
+        return;
+      }
+      likeBtn.disabled = true;
+      try {
+        await toggleTopicLike(topic.id, user.uid);
+        await loadTopicData();
+      } catch (err) {
+        reportClientFailure("forum:likeTopic", err, { resource: topic.id });
+        const errEl = document.getElementById("topic-like-error");
+        if (errEl) {
+          errEl.textContent = forumErrorMessage(err, strings.errorTopic);
+          errEl.style.display = "block";
+        }
+      } finally {
+        likeBtn.disabled = false;
+      }
+    });
+
+    document.getElementById("topic-edit-btn")?.addEventListener("click", () => openTopicEdit(topic));
+    document.getElementById("topic-delete-btn")?.addEventListener("click", async () => {
+      if (!confirm(strings.deleteTopicConfirm)) return;
+      try {
+        await deleteForumTopic(topic.id);
+        window.location.href = `${prefix}comunidad`;
+      } catch (err) {
+        reportClientFailure("forum:deleteTopic", err, { resource: topic.id });
+        alert(forumErrorMessage(err, strings.errorTopic));
+      }
+    });
+
+    document.getElementById("topic-report-btn")?.addEventListener("click", () => {
+      const user = auth.currentUser;
+      if (!user) {
+        const errEl = document.getElementById("topic-like-error");
+        if (errEl) {
+          errEl.textContent = strings.loginToReply;
+          errEl.style.display = "block";
+        }
+        return;
+      }
+      openReportPanel(document.getElementById("topic-report-slot"), { topicId: topic.id }, user);
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Inline topic edit (autor)
+  // ---------------------------------------------------------------------------
+  function openTopicEdit(topic: ForumTopic) {
+    const panel = document.getElementById("topic-edit-panel");
+    const titleView = document.getElementById("topic-title-view");
+    const bodyView = document.getElementById("topic-body-view");
+    if (!panel || !titleView || !bodyView) return;
+
+    panel.style.display = "block";
+    titleView.style.display = "none";
+    bodyView.style.display = "none";
+    panel.innerHTML = `
+      <div class="form-group" style="margin-bottom: var(--space-sm);">
+        <label class="form-label" for="edit-topic-title" style="font-size: var(--font-size-xs); font-weight: 700;">${escapeHtml(strings.editTitleLabel)}</label>
+        <input type="text" id="edit-topic-title" class="topic-title-input" maxlength="150" value="${escapeHtml(topic.title)}" />
+      </div>
+      <div class="form-group" style="margin-bottom: var(--space-sm);">
+        <label class="form-label" for="edit-topic-category" style="font-size: var(--font-size-xs); font-weight: 700;">${escapeHtml(strings.editCategoryLabel)}</label>
+        <select id="edit-topic-category" class="topic-title-input">
+          ${FORUM_WRITABLE_CATEGORIES.map(
+            (c) =>
+              `<option value="${c}" ${c === topic.category ? "selected" : ""}>${escapeHtml(strings.catLabels?.[c] || c)}</option>`,
+          ).join("")}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="edit-topic-content" style="font-size: var(--font-size-xs); font-weight: 700;">${escapeHtml(strings.editContentLabel)}</label>
+        <textarea id="edit-topic-content" class="topic-content-input" maxlength="10000">${escapeHtml(topic.content)}</textarea>
+      </div>
+      <div class="edit-actions">
+        <button type="button" class="mini-action-btn" id="edit-cancel-btn">${escapeHtml(strings.reportCancel)}</button>
+        <button type="button" class="btn btn-primary btn-sm" id="edit-save-btn">${escapeHtml(strings.saveLabel)}</button>
+      </div>
+      <div id="edit-error" class="inline-error" style="display:none;"></div>
+    `;
+
+    document.getElementById("edit-cancel-btn")?.addEventListener("click", () => {
+      panel.style.display = "none";
+      panel.innerHTML = "";
+      titleView.style.display = "";
+      bodyView.style.display = "";
+    });
+
+    document.getElementById("edit-save-btn")?.addEventListener("click", async () => {
+      const titleInput = document.getElementById("edit-topic-title") as HTMLInputElement | null;
+      const contentInput = document.getElementById("edit-topic-content") as HTMLTextAreaElement | null;
+      const categorySelect = document.getElementById("edit-topic-category") as HTMLSelectElement | null;
+      const errEl = document.getElementById("edit-error");
+      const saveBtn = document.getElementById("edit-save-btn") as HTMLButtonElement | null;
+      if (!titleInput || !contentInput || !saveBtn) return;
+
+      saveBtn.disabled = true;
+      try {
+        await updateForumTopic(topic.id, {
+          title: titleInput.value,
+          content: contentInput.value,
+          category: (categorySelect?.value as ForumCategory | undefined) || undefined,
+        });
+        showForumToast(strings.toastSaved);
+        await loadTopicData();
+      } catch (err) {
+        reportClientFailure("forum:updateTopic", err, { resource: topic.id });
+        if (errEl) {
+          errEl.textContent = forumErrorMessage(err, strings.errorTopic);
+          errEl.style.display = "block";
+        }
+        saveBtn.disabled = false;
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Report panel (tema o reply)
+  // ---------------------------------------------------------------------------
+  function openReportPanel(
+    slot: HTMLElement | null,
+    target: { topicId?: string; replyId?: string },
+    user: { uid: string; displayName?: string | null; email?: string | null },
+  ) {
+    if (!slot) return;
+    slot.innerHTML = `
+      <div class="report-panel">
+        <div class="report-reasons" role="group" aria-label="${escapeHtml(strings.reportButton)}">
+          ${FORUM_REPORT_REASONS.map(
+            (r) =>
+              `<button type="button" class="report-reason-btn" data-reason="${r}">${escapeHtml(reasonLabels[r] || r)}</button>`,
+          ).join("")}
+        </div>
+        <textarea class="report-details-input" rows="2" maxlength="1000" placeholder="${escapeHtml(strings.reportDetailsPlaceholder)}"></textarea>
+        <div class="report-actions">
+          <button type="button" class="mini-action-btn report-cancel-btn">${escapeHtml(strings.reportCancel)}</button>
+          <button type="button" class="btn btn-primary btn-sm report-submit-btn" disabled>${escapeHtml(strings.reportSubmit)}</button>
+        </div>
+        <div class="report-msg inline-error" style="display:none;"></div>
+      </div>
+    `;
+
+    let selectedReason: ForumReportReason | null = null;
+    const submitBtn = slot.querySelector<HTMLButtonElement>(".report-submit-btn");
+    const msgEl = slot.querySelector<HTMLElement>(".report-msg");
+
+    slot.querySelectorAll<HTMLButtonElement>(".report-reason-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        slot.querySelectorAll(".report-reason-btn").forEach((b) => b.classList.remove("selected"));
+        btn.classList.add("selected");
+        selectedReason = btn.getAttribute("data-reason") as ForumReportReason;
+        if (submitBtn) submitBtn.disabled = false;
+      });
+    });
+
+    slot.querySelector<HTMLButtonElement>(".report-cancel-btn")?.addEventListener("click", () => {
+      slot.innerHTML = "";
+    });
+
+    submitBtn?.addEventListener("click", async () => {
+      if (!selectedReason || !submitBtn) return;
+      submitBtn.disabled = true;
+      submitBtn.textContent = "...";
+      try {
+        const details = (slot.querySelector<HTMLTextAreaElement>(".report-details-input")?.value || "").trim();
+        await createForumReport({
+          ...target,
+          reason: selectedReason,
+          details: details || undefined,
+          reporterUid: user.uid,
+          reporterName: user.displayName || user.email?.split("@")[0] || "Vecino de Mallorca",
+        });
+        slot.innerHTML = `<p class="inline-error" style="color: var(--color-success, #065f46);">${escapeHtml(strings.reportThanks)}</p>`;
+      } catch (err) {
+        reportClientFailure("forum:report", err, { resource: target.topicId || target.replyId });
+        if (msgEl) {
+          msgEl.textContent = forumErrorMessage(err, strings.reportError);
+          msgEl.style.display = "block";
+        }
+        submitBtn.disabled = false;
+        submitBtn.textContent = strings.reportSubmit;
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Replies rendering
+  // ---------------------------------------------------------------------------
+  function renderReplies() {
+    if (!repliesContainer) return;
+
+    if (replies.length === 0) {
+      repliesContainer.innerHTML = `
+        <div class="replies-empty card">
+          <p>${escapeHtml(strings.repliesEmpty)}</p>
+        </div>
+      `;
+      return;
+    }
+
+    repliesContainer.innerHTML = replies
+      .map((r) => {
+        const dateStr = formatForumDate(r.createdAt, locale, {
+          day: "numeric",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+        const user = auth.currentUser;
+        const isOwner = Boolean(user && user.uid === r.authorUid);
+        const hasLiked = user ? r.likedUsers.includes(user.uid) : false;
+
+        return `
+          <div class="reply-card" id="reply-${escapeHtml(r.id)}">
+            <div class="reply-meta">
+              <div class="reply-author-wrap">
+                ${renderForumAvatar(r.authorAvatar, "reply-avatar")}
+                <span class="reply-author-name">${escapeHtml(r.authorName)}</span>
+              </div>
+              <span class="reply-date">${dateStr}</span>
+            </div>
+            <p class="reply-content-text" id="reply-content-${escapeHtml(r.id)}">${escapeHtml(r.content)}</p>
+            <div class="reply-actions">
+              <button
+                type="button"
+                class="reply-like-btn ${hasLiked ? "liked" : ""}"
+                data-reply-like="${escapeHtml(r.id)}"
+                aria-pressed="${hasLiked}"
+              >
+                👍 ${r.likesCount || 0}
+              </button>
+              ${
+                isOwner
+                  ? `<span class="reply-secondary-actions">
+                <button type="button" class="mini-action-btn" data-reply-edit="${escapeHtml(r.id)}">${escapeHtml(strings.editLabel)}</button>
+                <button type="button" class="mini-action-btn" data-reply-delete="${escapeHtml(r.id)}">${escapeHtml(strings.deleteLabel)}</button>
+              </span>`
+                  : ""
+              }
+              <button type="button" class="mini-action-btn" data-reply-report="${escapeHtml(r.id)}" ${isOwner ? 'style="margin-left:auto;"' : 'style="margin-left:auto;"'}>${escapeHtml(strings.reportButton)}</button>
+            </div>
+            <div class="reply-edit-panel" data-edit-panel="${escapeHtml(r.id)}" style="display:none;"></div>
+            <div class="reply-report-slot" data-report-slot="${escapeHtml(r.id)}"></div>
+          </div>
+        `;
+      })
+      .join("");
+
+    attachReplyActions();
+  }
+
+  function attachReplyActions() {
+    if (!repliesContainer) return;
+
+    repliesContainer.querySelectorAll<HTMLButtonElement>("[data-reply-like]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const user = auth.currentUser;
+        const replyId = btn.getAttribute("data-reply-like");
+        if (!user) {
+          window.location.href = `${prefix}login`;
+          return;
+        }
+        if (!replyId) return;
+        btn.disabled = true;
+        try {
+          await toggleReplyLike(replyId, user.uid);
+          await refreshReplies();
+        } catch (err) {
+          reportClientFailure("forum:likeReply", err, { resource: replyId });
+          btn.disabled = false;
+        }
+      });
+    });
+
+    repliesContainer.querySelectorAll<HTMLButtonElement>("[data-reply-edit]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const replyId = btn.getAttribute("data-reply-edit");
+        const reply = replies.find((r) => r.id === replyId);
+        const panel = repliesContainer?.querySelector<HTMLElement>(`[data-edit-panel="${replyId}"]`);
+        const contentEl = document.getElementById(`reply-content-${replyId}`);
+        if (!reply || !panel || !contentEl) return;
+
+        panel.style.display = "block";
+        contentEl.style.display = "none";
+        panel.innerHTML = `
+          <textarea class="report-details-input reply-edit-textarea" rows="3" maxlength="5000">${escapeHtml(reply.content)}</textarea>
+          <div class="edit-actions">
+            <button type="button" class="mini-action-btn reply-edit-cancel">${escapeHtml(strings.reportCancel)}</button>
+            <button type="button" class="btn btn-primary btn-sm reply-edit-save">${escapeHtml(strings.saveLabel)}</button>
+          </div>
+          <div class="reply-edit-error inline-error" style="display:none;"></div>
+        `;
+
+        panel.querySelector<HTMLButtonElement>(".reply-edit-cancel")?.addEventListener("click", () => {
+          panel.style.display = "none";
+          panel.innerHTML = "";
+          contentEl.style.display = "";
+        });
+
+        panel.querySelector<HTMLButtonElement>(".reply-edit-save")?.addEventListener("click", async () => {
+          const ta = panel.querySelector<HTMLTextAreaElement>(".reply-edit-textarea");
+          const saveBtn = panel.querySelector<HTMLButtonElement>(".reply-edit-save");
+          const errEl = panel.querySelector<HTMLElement>(".reply-edit-error");
+          if (!ta || !saveBtn) return;
+          saveBtn.disabled = true;
+          try {
+            await updateForumReply(reply.id, ta.value);
+            showForumToast(strings.toastSaved);
+            await refreshReplies();
+          } catch (err) {
+            reportClientFailure("forum:updateReply", err, { resource: reply.id });
+            if (errEl) {
+              errEl.textContent = forumErrorMessage(err, strings.errorReplies);
+              errEl.style.display = "block";
+            }
+            saveBtn.disabled = false;
+          }
+        });
+      });
+    });
+
+    repliesContainer.querySelectorAll<HTMLButtonElement>("[data-reply-delete]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const replyId = btn.getAttribute("data-reply-delete");
+        if (!replyId || !confirm(strings.deleteReplyConfirm)) return;
+        try {
+          await deleteForumReply(replyId, currentTopic?.id);
+          showForumToast(strings.toastDeleted);
+          await refreshReplies();
+          if (currentTopic) await loadTopicData();
+        } catch (err) {
+          reportClientFailure("forum:deleteReply", err, { resource: replyId });
+          alert(forumErrorMessage(err, strings.errorReplies));
+        }
+      });
+    });
+
+    repliesContainer.querySelectorAll<HTMLButtonElement>("[data-reply-report]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const user = auth.currentUser;
+        const replyId = btn.getAttribute("data-reply-report");
+        if (!user) {
+          window.location.href = `${prefix}login`;
+          return;
+        }
+        if (!replyId) return;
+        const slot = repliesContainer?.querySelector<HTMLElement>(`[data-report-slot="${replyId}"]`);
+        openReportPanel(slot ?? null, { replyId }, user);
+      });
+    });
+  }
+
+  async function refreshReplies() {
+    if (!currentTopic) return;
+    try {
+      replies = await getForumReplies(currentTopic.id);
+      renderReplies();
+    } catch (err) {
+      reportClientFailure("forum:refreshReplies", err, { resource: currentTopic.id });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Data loading
+  // ---------------------------------------------------------------------------
   async function loadTopicData() {
     if (!topicMainCard || !slug) return;
 
@@ -406,127 +1093,30 @@ const prefix = getLangPrefix(locale);
       if (!topic) {
         topicMainCard.innerHTML = `
           <div class="topic-loading">
-            <h2>${locale === "de" ? "Debatte nicht gefunden" : locale === "en" ? "Topic not found" : locale === "ca" ? "Debat no trobat" : "Debate no encontrado"}</h2>
-            <p>${locale === "de" ? "Das Thema existiert nicht oder wurde entfernt." : locale === "en" ? "This topic does not exist or has been removed." : locale === "ca" ? "El tema no existeix o ha estat retirat." : "El tema de conversación no existe o ha sido retirado."}</p>
-            <a href="${prefix}comunidad" class="btn btn-secondary btn-sm" style="margin-top: 1rem;">← ${locale === "de" ? "Zurück zum Forum" : locale === "en" ? "Back to Forum" : locale === "ca" ? "Tornar al Fòrum" : "Volver al Foro"}</a>
+            <h2>${escapeHtml(strings.topicNotFoundTitle)}</h2>
+            <p>${escapeHtml(strings.topicNotFoundDesc)}</p>
+            <a href="${prefix}comunidad" class="btn btn-secondary btn-sm" style="margin-top: 1rem;">${escapeHtml(strings.backToForum)}</a>
           </div>
         `;
         return;
       }
 
       currentTopic = topic;
-      const user = auth.currentUser;
-      const hasLiked = user ? topic.likedUsers.includes(user.uid) : false;
-      const dateStr = new Date(topic.createdAt).toLocaleDateString(dateLocale, {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      });
-
-      const catLabel = categoryLabels[topic.category]?.[locale] || categoryLabels[topic.category]?.es || topic.category;
-
-      topicMainCard.innerHTML = `
-        <div class="topic-header-row">
-          <span class="topic-badge">${catLabel}</span>
-        </div>
-        <h1 class="topic-title">${topic.title}</h1>
-        <div class="topic-meta-row">
-          <div class="topic-author-avatar">${topic.authorAvatar || "🌴"}</div>
-          <div class="topic-author-info">
-            <span class="topic-author-name">${topic.authorName}</span>
-            <span class="topic-created-date">${dateStr}</span>
-          </div>
-        </div>
-        <div class="topic-body-content">${topic.content}</div>
-        <div class="topic-actions-row">
-          <button
-            type="button"
-            id="topic-like-action-btn"
-            class="topic-like-btn ${hasLiked ? "liked" : ""}"
-          >
-            <span>👍 ${locale === "de" ? "Gefällt mir" : locale === "en" ? "Like" : locale === "ca" ? "M'agrada" : "Me gusta"} (${topic.likesCount || 0})</span>
-          </button>
-        </div>
-      `;
-
-      // Attach like button listener
-      const likeBtn = document.getElementById("topic-like-action-btn");
-      if (likeBtn) {
-        likeBtn.addEventListener("click", async () => {
-          const currentUser = auth.currentUser;
-          if (!currentUser) {
-            alert(
-              locale === "de"
-                ? "Bitte einloggen, um abzustimmen."
-                : locale === "en"
-                  ? "Please log in to vote."
-                  : locale === "ca"
-                    ? "Inicia sessió per votar."
-                    : "Inicia sesión para votar en este debate.",
-            );
-            return;
-          }
-          await toggleTopicLike(topic.id, currentUser.uid);
-          loadTopicData();
-        });
-      }
-
-      // Load replies
-      loadReplies(topic.id);
+      renderTopicCard(topic);
+      await refreshReplies();
     } catch (err) {
-      console.error("Error loading topic:", err);
+      reportClientFailure("forum:loadTopic", err, { resource: slug });
       topicMainCard.innerHTML = `
         <div class="topic-loading">
-          <p>${locale === "de" ? "Debatte konnte nicht geladen werden." : locale === "en" ? "Could not load discussion." : locale === "ca" ? "No s'ha pogut carregar el debat." : "No fue posible cargar el debate."}</p>
+          <p>${escapeHtml(strings.errorTopic)}</p>
         </div>
       `;
     }
   }
 
-  async function loadReplies(topicId: string) {
-    if (!repliesContainer) return;
-
-    try {
-      const replies = await getForumReplies(topicId);
-
-      if (replies.length === 0) {
-        repliesContainer.innerHTML = `
-          <div class="replies-empty card">
-            <p>💬 ${locale === "de" ? "Noch keine Antworten. Seien Sie der Erste!" : locale === "en" ? "No replies yet. Be the first to join the conversation!" : locale === "ca" ? "Encara no hi ha respostes. Sigues el primer a participar!" : "No hay respuestas todavía. ¡Sé el primero en aportar a esta conversación!"}</p>
-          </div>
-        `;
-        return;
-      }
-
-      repliesContainer.innerHTML = replies
-        .map((r) => {
-          const dateStr = new Date(r.createdAt).toLocaleDateString(dateLocale, {
-            day: "numeric",
-            month: "short",
-            hour: "2-digit",
-            minute: "2-digit",
-          });
-
-          return `
-            <div class="reply-card" id="reply-${r.id}">
-              <div class="reply-meta">
-                <div class="reply-author-wrap">
-                  <div class="reply-avatar">${r.authorAvatar || "💬"}</div>
-                  <span class="reply-author-name">${r.authorName}</span>
-                </div>
-                <span class="reply-date">${dateStr}</span>
-              </div>
-              <p class="reply-content-text">${r.content}</p>
-            </div>
-          `;
-        })
-        .join("");
-    } catch (err) {
-      console.error("Error loading replies:", err);
-    }
-  }
-
-  // Handle Reply Submission
+  // ---------------------------------------------------------------------------
+  // Reply submission
+  // ---------------------------------------------------------------------------
   if (topicReplyForm) {
     topicReplyForm.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -536,7 +1126,7 @@ const prefix = getLangPrefix(locale);
 
       if (!user) {
         if (replyAlertError) {
-          replyAlertError.textContent = "Debes iniciar sesión para responder.";
+          replyAlertError.textContent = strings.mustLoginReply;
           replyAlertError.style.display = "block";
         }
         return;
@@ -544,7 +1134,7 @@ const prefix = getLangPrefix(locale);
 
       if (!currentTopic) return;
 
-      const content = replyContentInput?.value.trim();
+      const content = replyContentInput?.value.trim() ?? "";
       if (!content) return;
 
       if (submitReplyBtn) submitReplyBtn.disabled = true;
@@ -558,11 +1148,15 @@ const prefix = getLangPrefix(locale);
           authorAvatar: user.photoURL || "💬",
         });
 
-        replyContentInput.value = "";
-        loadReplies(currentTopic.id);
-      } catch (err: any) {
+        if (replyContentInput) replyContentInput.value = "";
+        await refreshReplies();
+        // Actualizar contador del tema sin recargar toda la tarjeta
+        if (currentTopic) {
+          currentTopic = { ...currentTopic, repliesCount: (currentTopic.repliesCount || 0) + 1 };
+        }
+      } catch (err) {
         if (replyAlertError) {
-          replyAlertError.textContent = `Error al enviar respuesta: ${err.message || err}`;
+          replyAlertError.textContent = forumErrorMessage(err, strings.replyErrorPrefix);
           replyAlertError.style.display = "block";
         }
       } finally {

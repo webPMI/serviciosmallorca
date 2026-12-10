@@ -122,7 +122,7 @@ describe("💳 API de Checkout & Monetización (/api/create-checkout-session)", 
         isB2B: true,
         b2bTaxId: "B07123456",
         b2bLegalName: "Empresa Balear S.L.",
-        mode: "owner_bid",
+        mode: "community_boost",
       }),
       headers: { "Content-Type": "application/json" },
     });

@@ -3,12 +3,14 @@ import BaseLayout from "../../../layouts/BaseLayout.astro";
 import Navbar from "../../../components/Navbar.astro";
 import Footer from "../../../components/Footer.astro";
 import { getLocaleFromUrl, loadTranslations, getLangPrefix, type Locale } from "../../../i18n";
+import { buildForumStrings, serializeForumStrings, FORUM_WRITABLE_CATEGORIES } from "../../../lib/forumUi";
 
 export const prerender = false;
 
 const locale = getLocaleFromUrl(Astro.url) as Locale;
 const translations = await loadTranslations(locale);
 const prefix = getLangPrefix(locale);
+const forumStrings = buildForumStrings(translations);
 ---
 
 <BaseLayout
@@ -18,9 +20,9 @@ const prefix = getLangPrefix(locale);
 >
   <Navbar currentLocale={locale} translations={translations} getLangPrefix={getLangPrefix} />
 
-  <div class="container create-topic-container">
+  <div class="container create-topic-container" data-locale-prefix={prefix}>
     <div class="breadcrumb">
-      <a href={`${prefix}comunidad`}>← {translations["forum.allTopics"]}</a>
+      <a href={`${prefix}comunidad`}>{translations["forum.allTopics"]}</a>
     </div>
 
     <div class="card form-card">
@@ -34,17 +36,17 @@ const prefix = getLangPrefix(locale);
       <div id="create-auth-gate" class="auth-gate-box" style="display: none;">
         <p class="auth-gate-desc">🔒 {translations["forum.loginRequiredCreate"]}</p>
         <div class="auth-gate-buttons">
-          <a href={`${prefix}login`} class="btn btn-primary">🔑 Iniciar Sesión</a>
-          <a href={`${prefix}register`} class="btn btn-secondary">Registrarse</a>
+          <a href={`${prefix}login`} class="btn btn-primary">{forumStrings.loginLabel}</a>
+          <a href={`${prefix}register`} class="btn btn-secondary">{forumStrings.registerLabel}</a>
         </div>
       </div>
 
       <!-- Topic Form -->
       <form id="create-topic-form" class="topic-form" style="display: none;">
         <div id="topic-alert-success" class="alert-success" style="display: none;">
-          ¡Debate publicado con éxito! Redirigiendo a la conversación...
+          {forumStrings.createSuccess}
         </div>
-        <div id="topic-alert-error" class="alert-error" style="display: none;"></div>
+        <div id="topic-alert-error" class="alert-error" style="display: none;" role="alert"></div>
 
         <div class="form-group">
           <label for="topic-title" class="form-label">{translations["forum.topicTitle"]} *</label>
@@ -54,22 +56,27 @@ const prefix = getLangPrefix(locale);
             class="form-input"
             required
             minlength="5"
-            maxlength="120"
-            placeholder="Ej: ¿Cuál es el mejor fontanero de urgencias en Palma o Calvià?"
+            maxlength="150"
+            placeholder={forumStrings.topicTitlePlaceholder}
           />
         </div>
 
         <div class="form-group">
           <label for="topic-category" class="form-label">{translations["forum.topicCategory"]} *</label>
           <select id="topic-category" class="form-input form-select" required>
-            <option value="recomendaciones">⭐ {translations["forum.cat.recomendaciones"]}</option>
-            <option value="preguntas" selected>❓ {translations["forum.cat.preguntas"]}</option>
-            <option value="experiencias">✨ {translations["forum.cat.experiencias"]}</option>
-            <option value="guias">🗺️ {translations["forum.cat.guias"]}</option>
-            <option value="emprendimientos"
-              >🚀 {translations["forum.cat.emprendimientos"] || "Emprendimientos & Novedades"}</option
-            >
-            <option value="rutas">🧭 {translations["forum.cat.rutas"] || "Rutas & Secretos"}</option>
+            {
+              FORUM_WRITABLE_CATEGORIES.map((cat) => (
+                <option value={cat} selected={cat === "preguntas"}>
+                  {cat === "recomendaciones" && "⭐ "}
+                  {cat === "preguntas" && "❓ "}
+                  {cat === "experiencias" && "✨ "}
+                  {cat === "guias" && "🗺️ "}
+                  {cat === "emprendimientos" && "🚀 "}
+                  {cat === "rutas" && "🧭 "}
+                  {translations[`forum.cat.${cat}`]}
+                </option>
+              ))
+            }
           </select>
         </div>
 
@@ -81,12 +88,12 @@ const prefix = getLangPrefix(locale);
             rows="6"
             required
             minlength="15"
-            placeholder="Describe con detalle tu duda, experiencia o recomendación para que otros vecinos puedan ayudarte..."
-          ></textarea>
+            maxlength="10000"
+            placeholder={forumStrings.topicContentPlaceholder}></textarea>
         </div>
 
         <div class="form-actions">
-          <a href={`${prefix}comunidad`} class="btn btn-secondary">Cancelar</a>
+          <a href={`${prefix}comunidad`} class="btn btn-secondary">{forumStrings.cancelLabel}</a>
           <button type="submit" id="submit-topic-btn" class="btn btn-primary">
             <span>🚀 {translations["forum.publishTopic"]}</span>
           </button>
@@ -97,6 +104,8 @@ const prefix = getLangPrefix(locale);
 
   <Footer translations={translations} currentLocale={locale} getLangPrefix={getLangPrefix} />
 </BaseLayout>
+
+<script type="application/json" id="forum-ui-strings" set:html={serializeForumStrings(forumStrings)} />
 
 <style>
   .create-topic-container {
@@ -159,6 +168,7 @@ const prefix = getLangPrefix(locale);
     display: flex;
     justify-content: center;
     gap: var(--space-sm);
+    flex-wrap: wrap;
   }
 
   .topic-form {
@@ -211,6 +221,7 @@ const prefix = getLangPrefix(locale);
     justify-content: flex-end;
     gap: var(--space-sm);
     margin-top: var(--space-md);
+    flex-wrap: wrap;
   }
 
   .alert-success {
@@ -234,13 +245,18 @@ const prefix = getLangPrefix(locale);
 
 <script>
   import { auth } from "../../../lib/firebase";
-  import { createForumTopic, type ForumCategory } from "../../../lib/community";
+  import { createForumTopic, ForumRequestError, type ForumCategoryFilter } from "../../../lib/community";
+  import { getForumStrings } from "../../../lib/forumUi";
+  import { reportClientFailure } from "../../../lib/clientTelemetry";
 
   const authGate = document.getElementById("create-auth-gate");
-  const topicForm = document.getElementById("create-topic-form") as HTMLFormElement;
+  const topicForm = document.getElementById("create-topic-form") as HTMLFormElement | null;
   const alertSuccess = document.getElementById("topic-alert-success");
   const alertError = document.getElementById("topic-alert-error");
-  const submitBtn = document.getElementById("submit-topic-btn") as HTMLButtonElement;
+  const submitBtn = document.getElementById("submit-topic-btn") as HTMLButtonElement | null;
+  const container = document.querySelector(".create-topic-container");
+  const prefix = container?.getAttribute("data-locale-prefix") || "/";
+  const strings = getForumStrings();
 
   // Check Auth State on mount
   auth.onAuthStateChanged((user) => {
@@ -253,6 +269,16 @@ const prefix = getLangPrefix(locale);
     }
   });
 
+  function createErrorMessage(err: unknown): string {
+    if (err instanceof ForumRequestError) {
+      if (err.code === "rate_limited") return strings.rateLimited;
+      if (err.code === "content_too_long") return strings.contentTooLong;
+      if (err.code === "empty_content") return strings.fieldsRequired;
+    }
+    const detail = err instanceof Error ? err.message : String(err);
+    return `${strings.createErrorPrefix}: ${detail}`;
+  }
+
   if (topicForm) {
     topicForm.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -263,19 +289,21 @@ const prefix = getLangPrefix(locale);
 
       if (!user) {
         if (alertError) {
-          alertError.textContent = "Debes iniciar sesión para publicar un debate.";
+          alertError.textContent = strings.mustLoginCreate;
           alertError.style.display = "block";
         }
         return;
       }
 
-      const title = (document.getElementById("topic-title") as HTMLInputElement).value.trim();
-      const category = (document.getElementById("topic-category") as HTMLSelectElement).value as ForumCategory;
-      const content = (document.getElementById("topic-content") as HTMLTextAreaElement).value.trim();
+      const title = (document.getElementById("topic-title") as HTMLInputElement | null)?.value.trim() ?? "";
+      const category =
+        ((document.getElementById("topic-category") as HTMLSelectElement | null)?.value as ForumCategoryFilter) ||
+        "preguntas";
+      const content = (document.getElementById("topic-content") as HTMLTextAreaElement | null)?.value.trim() ?? "";
 
       if (!title || !content) {
         if (alertError) {
-          alertError.textContent = "Por favor, completa todos los campos requeridos.";
+          alertError.textContent = strings.fieldsRequired;
           alertError.style.display = "block";
         }
         return;
@@ -297,11 +325,12 @@ const prefix = getLangPrefix(locale);
         topicForm.reset();
 
         setTimeout(() => {
-          window.location.href = `/comunidad/${slug}`;
+          window.location.href = `${prefix}comunidad/${slug}`;
         }, 1200);
-      } catch (err: any) {
+      } catch (err) {
+        reportClientFailure("forum:createTopic", err, { resource: user.uid });
         if (alertError) {
-          alertError.textContent = `Error al crear el debate: ${err.message || err}`;
+          alertError.textContent = createErrorMessage(err);
           alertError.style.display = "block";
         }
       } finally {

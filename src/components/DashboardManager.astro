@@ -123,6 +123,78 @@ const { translations } = Astro.props;
           <textarea id="edit-description" class="input-field" rows="4" required></textarea>
         </div>
 
+        <div class="form-group">
+          <label for="edit-services">✨ Especialidades / Servicios (separados por comas)</label>
+          <input
+            type="text"
+            id="edit-services"
+            class="input-field"
+            placeholder="Ej: Menú del día, Terraza, Parking privado"
+          />
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="edit-instagram">📸 Instagram (https://)</label>
+            <input type="url" id="edit-instagram" class="input-field" placeholder="https://instagram.com/tunegocio" />
+          </div>
+          <div class="form-group">
+            <label for="edit-facebook">📘 Facebook (https://)</label>
+            <input type="url" id="edit-facebook" class="input-field" placeholder="https://facebook.com/tunegocio" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="edit-menu-url">🍽️ Carta Digital / Catálogo / Reservas (https://)</label>
+          <input type="url" id="edit-menu-url" class="input-field" placeholder="https://tunegocio.com/carta" />
+        </div>
+
+        <div class="form-group">
+          <label for="edit-image-url">🖼️ Foto Principal (URL https:// o subir archivo)</label>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+            <input
+              type="url"
+              id="edit-image-url"
+              class="input-field"
+              style="flex: 1 1 200px;"
+              placeholder="https://ejemplo.com/foto.jpg"
+            />
+            <label class="btn btn-secondary btn-sm" for="edit-image-file" style="cursor: pointer;">
+              📤 Subir foto
+            </label>
+            <input type="file" id="edit-image-file" accept="image/jpeg,image/png,image/webp" hidden />
+          </div>
+          <span id="edit-image-status" class="text-muted" style="font-size: 0.75rem;" aria-live="polite"></span>
+          <div
+            id="edit-image-preview"
+            style="display: none; margin-top: 0.4rem; max-width: 260px; border-radius: 8px; overflow: hidden; border: 1px solid var(--color-surface-border);"
+          >
+            <img
+              id="edit-image-preview-img"
+              src=""
+              alt="Vista previa"
+              style="width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block;"
+            />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="edit-gallery-urls">📷 Galería de Fotos (hasta 4 URLs https://, una por línea)</label>
+          <textarea
+            id="edit-gallery-urls"
+            class="input-field"
+            rows="3"
+            placeholder="https://ejemplo.com/foto1.jpg
+https://ejemplo.com/foto2.jpg"></textarea>
+          <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-top: 0.25rem;">
+            <label class="btn btn-secondary btn-xs" for="edit-gallery-files" style="cursor: pointer;">
+              📤 Subir fotos a la galería (máx. 4)
+            </label>
+            <input type="file" id="edit-gallery-files" accept="image/jpeg,image/png,image/webp" multiple hidden />
+            <span id="edit-gallery-status" class="text-muted" style="font-size: 0.75rem;" aria-live="polite"></span>
+          </div>
+        </div>
+
         <div class="modal-actions">
           <button type="button" id="cancel-edit-btn" class="btn btn-secondary"
             >{translations["dashboard.managerCancel"] || "Cancelar"}</button
@@ -300,7 +372,13 @@ const { translations } = Astro.props;
   import { db } from "../lib/firebase";
   import { authStore } from "../lib/authStore";
   import { getUserClaims, getAllClaims, updateClaimStatus } from "../lib/serviceActions";
-  import { getServiceOverride, saveServiceOverride, OverrideGuardError } from "../lib/serviceOverrides";
+  import {
+    getServiceOverride,
+    saveServiceOverride,
+    buildServiceItemFromOverride,
+    OverrideGuardError,
+  } from "../lib/serviceOverrides";
+  import { uploadBusinessImage } from "../lib/mediaUpload";
   import { reportClientFailure } from "../lib/clientTelemetry";
   import {
     validatePhoneInput,
@@ -325,6 +403,75 @@ const { translations } = Astro.props;
   const scheduleInput = document.getElementById("edit-schedule") as HTMLInputElement;
   const statusSelect = document.getElementById("edit-status") as HTMLSelectElement;
   const descTextarea = document.getElementById("edit-description") as HTMLTextAreaElement;
+  const servicesInput = document.getElementById("edit-services") as HTMLInputElement;
+  const instagramInput = document.getElementById("edit-instagram") as HTMLInputElement;
+  const facebookInput = document.getElementById("edit-facebook") as HTMLInputElement;
+  const menuUrlInput = document.getElementById("edit-menu-url") as HTMLInputElement;
+  const imageUrlInput = document.getElementById("edit-image-url") as HTMLInputElement;
+  const imageFileInput = document.getElementById("edit-image-file") as HTMLInputElement;
+  const imageStatusEl = document.getElementById("edit-image-status");
+  const imagePreviewBox = document.getElementById("edit-image-preview");
+  const imagePreviewImg = document.getElementById("edit-image-preview-img") as HTMLImageElement;
+  const galleryTextarea = document.getElementById("edit-gallery-urls") as HTMLTextAreaElement;
+  const galleryFilesInput = document.getElementById("edit-gallery-files") as HTMLInputElement;
+  const galleryStatusEl = document.getElementById("edit-gallery-status");
+
+  function syncManagerImagePreview(url: string) {
+    if (!imagePreviewBox || !imagePreviewImg) return;
+    if (/^https:\/\/.+/i.test(url.trim())) {
+      imagePreviewImg.src = url.trim();
+      imagePreviewBox.style.display = "block";
+    } else {
+      imagePreviewBox.style.display = "none";
+      imagePreviewImg.src = "";
+    }
+  }
+
+  imageUrlInput?.addEventListener("input", () => syncManagerImagePreview(imageUrlInput.value));
+
+  imageFileInput?.addEventListener("change", async () => {
+    const file = imageFileInput.files?.[0];
+    const user = authStore.getState().user;
+    if (!file || !user) return;
+    if (imageStatusEl) imageStatusEl.textContent = "⏳ Subiendo foto principal...";
+    try {
+      const url = await uploadBusinessImage(file, user.uid, slugHidden.value || "manager");
+      if (imageUrlInput) imageUrlInput.value = url;
+      syncManagerImagePreview(url);
+      if (imageStatusEl) imageStatusEl.textContent = "✅ Foto subida correctamente.";
+    } catch (err: any) {
+      if (imageStatusEl) imageStatusEl.textContent = `⚠️ ${err?.message || err}`;
+    } finally {
+      imageFileInput.value = "";
+    }
+  });
+
+  galleryFilesInput?.addEventListener("change", async () => {
+    const files = Array.from(galleryFilesInput.files || []).slice(0, 4);
+    const user = authStore.getState().user;
+    if (files.length === 0 || !user) return;
+    if (galleryStatusEl) galleryStatusEl.textContent = `⏳ Subiendo ${files.length} foto(s)...`;
+    const uploaded: string[] = [];
+    for (const file of files) {
+      try {
+        const url = await uploadBusinessImage(file, user.uid, `${slugHidden.value || "manager"}-gallery`);
+        uploaded.push(url);
+      } catch (err: any) {
+        if (galleryStatusEl) galleryStatusEl.textContent = `⚠️ ${err?.message || err}`;
+      }
+    }
+    if (uploaded.length > 0 && galleryTextarea) {
+      const current = galleryTextarea.value
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      galleryTextarea.value = Array.from(new Set([...current, ...uploaded]))
+        .slice(0, 4)
+        .join("\n");
+      if (galleryStatusEl) galleryStatusEl.textContent = `✅ ${uploaded.length} foto(s) añadidas.`;
+    }
+    galleryFilesInput.value = "";
+  });
   const slugHidden = document.getElementById("edit-service-slug") as HTMLInputElement;
   const modalTitle = document.getElementById("modal-service-title");
 
@@ -430,19 +577,30 @@ const { translations } = Astro.props;
       new Set([...approvedClaims.map((c) => c.serviceId), ...profileManagedServices]),
     );
 
-    currentManagedServices = SERVICES.filter(
-      (s) =>
-        approvedServiceIds.includes(s.id) ||
-        approvedServiceIds.includes(s.slug) ||
-        (role === "admin" && approvedServiceIds.length === 0
-          ? false
-          : approvedServiceIds.includes(s.id) || approvedServiceIds.includes(s.slug)),
+    const staticMatches = SERVICES.filter(
+      (s) => approvedServiceIds.includes(s.id) || approvedServiceIds.includes(s.slug),
     );
+    const missingSlugs = approvedServiceIds.filter(
+      (idOrSlug) => !staticMatches.some((s) => s.id === idOrSlug || s.slug === idOrSlug),
+    );
+    const dynamicItems = (
+      await Promise.all(
+        missingSlugs.map(async (slug) => {
+          const ov = await getServiceOverride(db, slug);
+          return buildServiceItemFromOverride(slug, ov);
+        }),
+      )
+    ).filter((item): item is ServiceItem => item !== null);
+
+    currentManagedServices = [...staticMatches, ...dynamicItems];
 
     // If admin has no specifically assigned services, show the first 6 active services
     if (role === "admin" && currentManagedServices.length === 0) {
       currentManagedServices = SERVICES.slice(0, 6);
     }
+
+    const langSeg = document.documentElement.lang || "es";
+    const servicesPathPrefix = langSeg === "es" ? "/servicios" : `/${langSeg}/servicios`;
 
     if (countBadge) countBadge.textContent = currentManagedServices.length.toString();
 
@@ -459,12 +617,12 @@ const { translations } = Astro.props;
               <h4>${s.name}</h4>
               <div class="service-meta-row">
                 <span>📍 ${s.address}</span>
-                <span>📞 ${s.phone}</span>
+                <span>📞 ${s.phone || "Sin teléfono"}</span>
                 <span>🕒 ${s.schedule}</span>
               </div>
             </div>
             <div class="actions-col">
-              <a href="/es/servicios/${s.slug}" target="_blank" class="btn btn-secondary btn-sm">
+              <a href="${servicesPathPrefix}/${s.slug}" target="_blank" class="btn btn-secondary btn-sm">
                 👁️ Ver Ficha
               </a>
               <button type="button" class="btn btn-primary btn-sm open-edit-btn" data-slug="${s.slug}">
@@ -480,7 +638,7 @@ const { translations } = Astro.props;
         listContainer.querySelectorAll(".open-edit-btn").forEach((btn) => {
           btn.addEventListener("click", async () => {
             const slug = btn.getAttribute("data-slug")!;
-            const targetService = SERVICES.find((s) => s.slug === slug);
+            const targetService = currentManagedServices.find((s) => s.slug === slug);
             if (!targetService) return;
 
             // Load existing override if available
@@ -495,6 +653,26 @@ const { translations } = Astro.props;
             scheduleInput.value = override?.schedule || targetService.schedule;
             statusSelect.value = override?.status || targetService.status;
             descTextarea.value = override?.fullDescription?.es || targetService.fullDescription.es;
+            if (servicesInput) {
+              servicesInput.value = (override?.servicesProvided?.es || targetService.servicesProvided?.es || []).join(
+                ", ",
+              );
+            }
+            if (instagramInput) {
+              instagramInput.value = override?.socialLinks?.instagram || targetService.socialLinks?.instagram || "";
+            }
+            if (facebookInput) {
+              facebookInput.value = override?.socialLinks?.facebook || targetService.socialLinks?.facebook || "";
+            }
+            if (menuUrlInput) {
+              menuUrlInput.value = override?.menuUrl || targetService.menuUrl || "";
+            }
+            const currentImg = override?.image || targetService.image || "";
+            if (imageUrlInput) imageUrlInput.value = /^https:\/\/.+/i.test(currentImg) ? currentImg : "";
+            syncManagerImagePreview(imageUrlInput?.value || "");
+            if (galleryTextarea) {
+              galleryTextarea.value = (override?.gallery || targetService.gallery || []).join("\n");
+            }
 
             if (modal) modal.style.display = "flex";
           });
@@ -553,6 +731,37 @@ const { translations } = Astro.props;
         throw new Error("Estado operativo no válido");
       }
 
+      const servicesList = (servicesInput?.value || "")
+        .split(",")
+        .map((s) => sanitizeText(s.trim(), 80))
+        .filter(Boolean)
+        .slice(0, 12);
+      const instagram = instagramInput?.value.trim() || "";
+      const facebook = facebookInput?.value.trim() || "";
+      const menuUrl = menuUrlInput?.value.trim() || "";
+      const imageUrl = imageUrlInput?.value.trim() || "";
+      const galleryUrls = (galleryTextarea?.value || "")
+        .split(/\r?\n/)
+        .map((u) => u.trim())
+        .filter(Boolean)
+        .slice(0, 4);
+
+      if (instagram && !validateHttpsUrl(instagram).valid)
+        throw new Error("URL de Instagram no válida (requiere https://)");
+      if (facebook && !validateHttpsUrl(facebook).valid)
+        throw new Error("URL de Facebook no válida (requiere https://)");
+      if (menuUrl && !validateHttpsUrl(menuUrl).valid)
+        throw new Error("URL de Carta/Catálogo no válida (requiere https://)");
+      if (imageUrl && !validateHttpsUrl(imageUrl).valid)
+        throw new Error("URL de Foto Principal no válida (requiere https://)");
+      for (const g of galleryUrls) {
+        if (!validateHttpsUrl(g).valid) throw new Error(`URL de galería no válida (requiere https://): ${g}`);
+      }
+
+      const socialLinks: { instagram?: string; facebook?: string } = {};
+      if (instagram) socialLinks.instagram = instagram;
+      if (facebook) socialLinks.facebook = facebook;
+
       // INV-01: el manager solo edita campos de negocio; el sello oficial es competencia del admin.
       await saveServiceOverride(
         db,
@@ -566,6 +775,11 @@ const { translations } = Astro.props;
           schedule: schedule || undefined,
           status: statusRaw as ServiceStatus,
           fullDescription: desc ? { es: desc } : undefined,
+          ...(servicesList.length > 0 ? { servicesProvided: { es: servicesList } } : {}),
+          ...(Object.keys(socialLinks).length > 0 ? { socialLinks } : {}),
+          ...(menuUrl ? { menuUrl } : {}),
+          ...(imageUrl ? { image: imageUrl } : {}),
+          ...(galleryUrls.length > 0 ? { gallery: galleryUrls } : {}),
         },
         { reason: "Actualización de datos desde el panel del titular" },
       );

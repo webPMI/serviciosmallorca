@@ -39,6 +39,9 @@ import {
   getServiceOverride,
   getServiceOverrideFresh,
   mergeServiceWithOverride,
+  buildServiceItemFromOverride,
+  loadAllServicesWithOverrides,
+  findServiceBySlugOrIdWithOverrides,
   saveServiceOverride,
   verifyBusinessAsAdmin,
   buildClaimedOverridePayload,
@@ -617,5 +620,84 @@ describe("resolveServiceWithOverrides · SSR Resilient Dynamic Overlay", () => {
     } finally {
       setAllowDatabaseOverrides(true);
     }
+  });
+});
+
+describe("Negocios publicados por clientes (buildServiceItemFromOverride & sincronización)", () => {
+  it("buildServiceItemFromOverride construye una ficha completa válida desde un override", () => {
+    const built = buildServiceItemFromOverride("cafe-tramuntana", {
+      name: "Café Tramuntana",
+      category: "gastronomia-restaurantes",
+      zone: "soller",
+      address: "Plaça Constitució 4, Sóller",
+      phone: "+34971630000",
+      whatsapp: "+34600111222",
+      website: "https://cafetramuntana.com",
+      menuUrl: "https://cafetramuntana.com/carta",
+      socialLinks: { instagram: "https://instagram.com/cafetramuntana" },
+      image: "https://cdn.example.com/cafe.jpg",
+      gallery: ["https://cdn.example.com/g1.jpg"],
+      fullDescription: { es: "Café artesanal en el corazón de Sóller." },
+      servicesProvided: { es: ["Desayunos", "Terraza"] },
+      confidenceScore: 85,
+      status: "open",
+    });
+
+    expect(built).not.toBeNull();
+    expect(built?.slug).toBe("cafe-tramuntana");
+    expect(built?.name).toBe("Café Tramuntana");
+    expect(built?.image).toBe("https://cdn.example.com/cafe.jpg");
+    expect(built?.menuUrl).toBe("https://cafetramuntana.com/carta");
+    expect(built?.socialLinks?.instagram).toBe("https://instagram.com/cafetramuntana");
+    expect(built?.servicesProvided?.es).toEqual(["Desayunos", "Terraza"]);
+    expect(built?.confidenceScore).toBe(85);
+  });
+
+  it("buildServiceItemFromOverride devuelve null si el override no tiene name", () => {
+    expect(buildServiceItemFromOverride("only-phone", { phone: "+34971000000" })).toBeNull();
+  });
+
+  it("loadAllServicesWithOverrides combina estáticos con negocios publicados dinámicos", async () => {
+    const dbLike = { kind: "db" };
+    fb.getDocs.mockResolvedValueOnce({
+      forEach: (cb: (doc: { id: string; data: () => ServiceOverride }) => void) => {
+        cb({
+          id: staticService.slug,
+          data: () => ({ phone: "+34971999888" }),
+        });
+        cb({
+          id: "nuevo-negocio-cliente",
+          data: () => ({
+            name: "Nuevo Negocio Cliente",
+            category: "servicios-profesionales",
+            zone: "palma",
+            status: "open",
+            confidenceScore: 85,
+          }),
+        });
+      },
+    });
+
+    const all = await loadAllServicesWithOverrides(dbLike as never, [staticService]);
+    expect(all.length).toBe(2);
+    expect(all[0].slug).toBe("nuevo-negocio-cliente");
+    expect(all[1].phone).toBe("+34971999888");
+  });
+
+  it("findServiceBySlugOrIdWithOverrides resuelve negocios dinámicos no presentes en catálogo estático", async () => {
+    const dbLike = { kind: "db" };
+    fb.getDoc.mockResolvedValueOnce({
+      exists: true,
+      data: () => ({
+        name: "Taller Dinámico",
+        category: "motor-transporte",
+        zone: "inca",
+        status: "open",
+      }),
+    });
+
+    const found = await findServiceBySlugOrIdWithOverrides(dbLike as never, "taller-dinamico", () => undefined);
+    expect(found?.name).toBe("Taller Dinámico");
+    expect(found?.slug).toBe("taller-dinamico");
   });
 });

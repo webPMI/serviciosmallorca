@@ -23,6 +23,35 @@ const ROLE_FALLBACK: Record<RolePrefix, string> = {
   admin: "Admin",
 };
 
+const DEFAULT_AVATAR: Record<RolePrefix, string> = {
+  user: "👤",
+  manager: "🏢",
+  admin: "👑",
+};
+
+function getLocaleHomePath(): string {
+  if (typeof window === "undefined") return "/";
+  const firstSeg = window.location.pathname.split("/").filter(Boolean)[0];
+  return firstSeg && ["es", "en", "ca", "de"].includes(firstSeg) ? `/${firstSeg}/` : "/";
+}
+
+function renderAvatar(el: HTMLElement | null, photoURL: string | null | undefined, prefix: RolePrefix): void {
+  if (!el) return;
+  el.textContent = "";
+  const trimmed = photoURL?.trim();
+  if (trimmed && /^https?:\/\//i.test(trimmed)) {
+    const img = document.createElement("img");
+    img.src = trimmed;
+    img.alt = "Avatar";
+    img.className = "avatar-img";
+    el.appendChild(img);
+  } else if (trimmed && trimmed.length <= 8) {
+    el.textContent = trimmed;
+  } else {
+    el.textContent = DEFAULT_AVATAR[prefix];
+  }
+}
+
 export function initAuthNavbar(prefix: RolePrefix): void {
   const userNameEl = document.getElementById(`${prefix}-nav-name`);
   const userAvatarEl = document.getElementById(`${prefix}-nav-avatar`);
@@ -30,22 +59,24 @@ export function initAuthNavbar(prefix: RolePrefix): void {
 
   // 1. Reactive user info
   authStore.subscribe(({ user }) => {
-    if (!user) return;
+    if (!user) {
+      if (userNameEl) userNameEl.textContent = "";
+      renderAvatar(userAvatarEl, null, prefix);
+      return;
+    }
 
     if (userNameEl) {
       userNameEl.textContent = user.displayName || user.email?.split("@")[0] || ROLE_FALLBACK[prefix];
     }
 
-    if (userAvatarEl && user.photoURL) {
-      userAvatarEl.innerHTML = `<img src="${user.photoURL}" alt="Avatar" class="avatar-img" />`;
-    }
+    renderAvatar(userAvatarEl, user.photoURL, prefix);
   });
 
   // 2. Logout
   if (logoutBtn) {
     logoutBtn.addEventListener("click", async () => {
       await authStore.logout();
-      window.location.href = "./";
+      window.location.href = getLocaleHomePath();
     });
   }
 }

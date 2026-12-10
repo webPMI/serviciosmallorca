@@ -55,9 +55,9 @@ export interface ReleaseLog {
   entries: ChangelogEntry[];
 }
 
-export const CURRENT_PLATFORM_VERSION = "1.0.14";
-export const PLATFORM_RELEASE_DATE = "2026-10-07";
-export const PLATFORM_LAST_BUILD_TIMESTAMP = "2026-10-07T23:33:09+02:00";
+export const CURRENT_PLATFORM_VERSION = "1.0.15";
+export const PLATFORM_RELEASE_DATE = "2026-12-10";
+export const PLATFORM_LAST_BUILD_TIMESTAMP = "2026-12-10T14:10:00+01:00";
 
 /**
  * Devuelve la fecha y hora formateada de la última actualización según el idioma.
@@ -85,6 +85,126 @@ export function getFormattedBuildTimestamp(locale: "es" | "en" | "ca" | "de" = "
 
 export const CHANGELOG_RELEASES: ReleaseLog[] = [
   {
+    version: "1.0.15",
+    versionLabel: {
+      es: "v1.0.15 · Auditoría integral de la Comunidad: anti-XSS, reglas Firestore blindadas, moderación ciudadana e i18n completo",
+      en: "v1.0.15 · Community Section Audit: XSS hardening, locked-down Firestore rules, civic moderation & full i18n",
+      ca: "v1.0.15 · Auditoria integral de la Comunitat: anti-XSS, regles Firestore blindades, moderació i i18n complet",
+      de: "v1.0.15 · Community-Audit: XSS-Härtung, Firestore-Regeln, Community-Moderation & vollständige i18n",
+    },
+    type: "PATCH",
+    date: "2026-12-10",
+    summary: {
+      es: "Auditoría completa de la sección Comunidad (/comunidad). Se corrige un XSS almacenado en títulos, contenidos y autores del foro, se blindan las reglas de Firestore (contadores solo ±1, likesLimitados al uid propio, whitelist de campos y taxonomía de categorías), se añade el sistema de reportes ciudadanos con cola de moderación en el panel admin, paginación real, edición/borrado propio, like en respuestas, telemetría D1 en todos los fallos y traducción cuatrilingüe de todos los textos.",
+      en: "Full audit of the Community section (/comunidad). Fixed a stored XSS in forum titles, content and authors; hardened Firestore rules (±1 counters only, likes restricted to own uid, field whitelists and category taxonomy); added civic reporting with an admin moderation queue; real pagination, own-content edit/delete, reply likes, D1 telemetry on all failures and complete four-language translations.",
+      ca: "Auditoria completa de la secció Comunitat (/comunidad). S'ha corregit un XSS emmagatzemat, s'han blindat les regles de Firestore, s'ha afegit el sistema de denúncies ciutadanes amb cua de moderació a l'admin, paginació real, edició/supressió pròpia, like a respostes, telemetria D1 i traducció completa en 4 idiomes.",
+      de: "Vollständiges Audit des Community-Bereichs (/comunidad). Behobenes Stored-XSS in Foren-Titeln, Inhalten und Autoren; gehärtete Firestore-Regeln (Zähler nur ±1, Likes nur eigene UID, Feld-Whitelists, Kategorie-Taxonomie); neues Bürger-Meldesystem mit Admin-Moderationswarteschlange; echte Paginierung, Edit/Delete eigener Inhalte, Reply-Likes, D1-Telemetrie und vollständige 4-Sprachen-Übersetzung.",
+    },
+    highlights: {
+      es: [
+        "Anti-XSS total: escapeHtml + renderForumAvatar en todo el renderizado del foro.",
+        "Firestore rules: likes solo del uid propio (likesCount == likedUsers.size()), contadores repliesCount ±1, create con whitelist y categoría válida.",
+        "Nuevo forum_reports + cola de moderación en DashboardAdmin.",
+        "Paginación con cursor real, edición y borrado de contenido propio, like en respuestas.",
+        "Rate limiting anti-spam (5 temas/h, 30 respuestas/h, 10 reportes/h) y telemetría D1 (GR-15).",
+        "i18n completo: ~50 nuevas claves forum.* en es/en/ca/de; cero strings hardcodeados.",
+        "SEO: meta title/description dinámicos por tema + JSON-LD DiscussionForumPosting.",
+      ],
+      en: [
+        "Full anti-XSS: escapeHtml + renderForumAvatar across all forum rendering.",
+        "Firestore rules: own-uid-only likes (likesCount == likedUsers.size()), ±1 reply counters, whitelisted creates with valid category.",
+        "New forum_reports collection + admin moderation queue.",
+        "Cursor-based pagination, own-content edit/delete, reply likes.",
+        "Anti-spam rate limiting (5 topics/h, 30 replies/h, 10 reports/h) and D1 telemetry (GR-15).",
+        "Full i18n: ~50 new forum.* keys in es/en/ca/de; zero hardcoded strings.",
+        "SEO: dynamic per-topic meta title/description + DiscussionForumPosting JSON-LD.",
+      ],
+      ca: [
+        "Anti-XSS total al renderitzat del fòrum.",
+        "Regles Firestore: likes només del propi uid, comptadors ±1, creació amb whitelist i categoria vàlida.",
+        "Nova col·lecció forum_reports + cua de moderació a l'admin.",
+        "Paginació real amb cursor, edició i supressió de contingut propi, like a respostes.",
+        "Rate limiting anti-spam i telemetria D1 (GR-15).",
+        "i18n complet: ~50 claus forum.* noves en es/en/ca/de.",
+        "SEO: meta title/description dinàmics per tema + JSON-LD DiscussionForumPosting.",
+      ],
+      de: [
+        "Vollständiger XSS-Schutz beim Foren-Rendering.",
+        "Firestore-Regeln: Likes nur eigene UID, Zähler ±1, Whitelist-Create mit gültiger Kategorie.",
+        "Neue forum_reports-Collection + Admin-Moderationswarteschlange.",
+        "Cursor-Paginierung, Edit/Delete eigener Inhalte, Reply-Likes.",
+        "Anti-Spam-Rate-Limiting und D1-Telemetrie (GR-15).",
+        "Vollständige i18n: ~50 neue forum.*-Keys in es/en/ca/de.",
+        "SEO: dynamische Meta-Titel/Beschreibung pro Thema + DiscussionForumPosting JSON-LD.",
+      ],
+    },
+    entries: [
+      {
+        category: "SECURITY",
+        title: {
+          es: "Blindaje anti-XSS y endurecimiento de reglas Firestore del foro",
+          en: "Forum anti-XSS hardening and Firestore rules lockdown",
+          ca: "Blindatge anti-XSS i reforç de les regles Firestore del fòrum",
+          de: "Foren-Anti-XSS-Härtung und Firestore-Regeln-Absicherung",
+        },
+        description: {
+          es: "Todo el contenido de usuario del foro (títulos, textos, autores, respuestas) se escapa antes de renderizarse. Las rules ahora exigen whitelist de campos, contadores inicializados a 0, categoría dentro de la taxonomía, likes restringidos al uid del solicitante con likesCount == likedUsers.size() y transiciones de repliesCount de ±1.",
+          en: "All user-generated forum content (titles, bodies, authors, replies) is escaped before rendering. Rules now enforce field whitelists, zero-initialized counters, taxonomy-bound categories, own-uid-only likes with likesCount == likedUsers.size() and ±1 repliesCount transitions.",
+          ca: "Tot el contingut d'usuari del fòrum s'escapa abans de renderitzar-se. Les regles exigeixen whitelist de camps, comptadors a zero, categoria vàlida, likes restringits al propi uid i transicions de repliesCount de ±1.",
+          de: "Alle nutzergenerierten Foren-Inhalte werden vor dem Rendern escaped. Die Regeln erzwingen Feld-Whitelists, null-initialisierte Zähler, Taxonomie-Kategorien, eigene-UID-Likes und ±1-repliesCount-Übergänge.",
+        },
+        badgeText: {
+          es: "🛡️ Seguridad",
+          en: "🛡️ Security",
+          ca: "🛡️ Seguretat",
+          de: "🛡️ Sicherheit",
+        },
+      },
+      {
+        category: "FEATURE",
+        title: {
+          es: "Moderación ciudadana, edición propia y paginación real en el foro",
+          en: "Civic moderation, own-content editing and real pagination",
+          ca: "Moderació Ciutadana, edició pròpia i paginació real",
+          de: "Bürger-Moderation, eigene Bearbeitung und echte Paginierung",
+        },
+        description: {
+          es: "Nueva colección forum_reports con motivos estandarizados y cola de resolución en el panel de administración. Los autores pueden editar y eliminar sus temas y respuestas; las respuestas tienen like; el listado pagina con cursor de Firestore.",
+          en: "New forum_reports collection with standard reasons and a resolution queue in the admin dashboard. Authors can edit and delete their topics and replies; replies support likes; the listing paginates with a Firestore cursor.",
+          ca: "Nova col·lecció forum_reports amb motius estandarditzats i cua de resolució a l'admin. Els autors poden editar i esborrar els seus temes i respostes; les respostes tenen like; el llistat pagina amb cursor de Firestore.",
+          de: "Neue forum_reports-Collection mit Standardgründen und Lösungswarteschlange im Admin. Autoren können eigene Themen und Antworten bearbeiten und löschen; Antworten unterstützen Likes; das Listing paginiert per Firestore-Cursor.",
+        },
+        badgeText: {
+          es: "💬 Comunidad",
+          en: "💬 Community",
+          ca: "💬 Comunitat",
+          de: "💬 Community",
+        },
+      },
+      {
+        category: "SECURITY",
+        title: {
+          es: "Moderación admin con borrado real de contenido y saneamiento de datos legacy",
+          en: "Real admin moderation with content deletion and legacy data sanitization",
+          ca: "Moderació admin amb supressió real de contingut i sanejament de dades antigues",
+          de: "Echte Admin-Moderation mit Inhaltslöschung und Legacy-Datenbereinigung",
+        },
+        description: {
+          es: "El panel admin ahora puede eliminar temas y respuestas reportados (las rules ya lo permitían; faltaba la UI). Script scripts/sanitize-forum-data.mjs para corregir likesCount/repliesCount/categorías legacy antes de activar rules estrictas. Edición de categoría al editar tema propio y toasts de feedback en acciones.",
+          en: "The admin dashboard can now delete reported topics and replies (rules already allowed it; the UI was missing). New scripts/sanitize-forum-data.mjs fixes legacy likesCount/repliesCount/categories before strict rules go live. Category editing on own topics and action feedback toasts.",
+          ca: "El panell admin ara pot esborrar temes i respostes denunciats. Nou script sanitize-forum-data.mjs per corregir dades antigues abans d'activar les regles estrictes. Edició de categoria i toasts de feedback.",
+          de: "Das Admin-Panel kann jetzt gemeldete Themen und Antworten löschen (Regeln erlaubten es bereits). Neues Skript sanitize-forum-data.mjs bereinigt Legacy-Daten vor Aktivierung strenger Regeln. Kategorie-Bearbeitung und Feedback-Toasts.",
+        },
+        badgeText: {
+          es: "🛡️ Moderación",
+          en: "🛡️ Moderation",
+          ca: "🛡️ Moderació",
+          de: "🛡️ Moderation",
+        },
+      },
+    ],
+  },
+  {
     version: "1.0.14",
     versionLabel: {
       es: "v1.0.14 · Blindaje canales WhatsApp móvil vs fijo, testing automatizado, saneamiento de fijos y unificacion canonica de duplicados",
@@ -104,23 +224,23 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
       es: [
         "Blindaje canales WhatsApp móvil vs fijo, testing automatizado, saneamiento de fijos y unificacion canonica de duplicados.",
         "106 suites de prueba pasando al 100% con 959 tests exitosos.",
-        "Despliegue verificado y sincronizado con Cloudflare Workers Edge."
+        "Despliegue verificado y sincronizado con Cloudflare Workers Edge.",
       ],
       en: [
         "Deployed release v1.0.14 with automated continuous verification.",
         "106 test suites passing at 100% with 959 successful tests.",
-        "Verified live edge deployment synchronized with Cloudflare Workers."
+        "Verified live edge deployment synchronized with Cloudflare Workers.",
       ],
       ca: [
         "Desplegada la versió v1.0.14 amb verificació contínua automatitzada.",
         "106 suites de prova passant al 100% amb 959 tests exitosos.",
-        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge."
+        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge.",
       ],
       de: [
         "Bereitstellung der Version v1.0.14 mit automatisierter Prüfung.",
         "106 Test-Suites zu 100% bestanden mit 959 erfolgreichen Tests.",
-        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers."
-      ]
+        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers.",
+      ],
     },
     entries: [
       {
@@ -129,22 +249,22 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
           es: "Blindaje canales WhatsApp móvil vs fijo, testing automatizado, saneamiento de fijos y unificacion canonica de duplicados",
           en: "Continuous Optimization: Blindaje canales WhatsApp móvil vs fijo, testing automatizado, saneamiento de fijos y unificacion canonica de duplicados",
           ca: "Optimització Contínua: Blindaje canales WhatsApp móvil vs fijo, testing automatizado, saneamiento de fijos y unificacion canonica de duplicados",
-          de: "Fortlaufende Optimierung: Blindaje canales WhatsApp móvil vs fijo, testing automatizado, saneamiento de fijos y unificacion canonica de duplicados"
+          de: "Fortlaufende Optimierung: Blindaje canales WhatsApp móvil vs fijo, testing automatizado, saneamiento de fijos y unificacion canonica de duplicados",
         },
         description: {
           es: "Actualización de plataforma v1.0.14. Blindaje canales WhatsApp móvil vs fijo, testing automatizado, saneamiento de fijos y unificacion canonica de duplicados. Sincronización continua de despliegue en Cloudflare Workers y trazabilidad auditada (GR-16).",
           en: "Platform release v1.0.14. Continuous Optimization: Blindaje canales WhatsApp móvil vs fijo, testing automatizado, saneamiento de fijos y unificacion canonica de duplicados. Continuous Cloudflare Workers edge deployment synchronization and audited traceability (GR-16).",
           ca: "Actualització de plataforma v1.0.14. Optimització Contínua: Blindaje canales WhatsApp móvil vs fijo, testing automatizado, saneamiento de fijos y unificacion canonica de duplicados. Sincronització contínua de desplegament a Cloudflare Workers i traçabilitat auditada (GR-16).",
-          de: "Plattform-Aktualisierung v1.0.14. Fortlaufende Optimierung: Blindaje canales WhatsApp móvil vs fijo, testing automatizado, saneamiento de fijos y unificacion canonica de duplicados. Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16)."
+          de: "Plattform-Aktualisierung v1.0.14. Fortlaufende Optimierung: Blindaje canales WhatsApp móvil vs fijo, testing automatizado, saneamiento de fijos y unificacion canonica de duplicados. Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16).",
         },
         badgeText: {
           es: "🛠️ Mejora",
           en: "🛠️ Fix",
           ca: "🛠️ Millora",
-          de: "🛠️ Optimierung"
-        }
-      }
-    ]
+          de: "🛠️ Optimierung",
+        },
+      },
+    ],
   },
   {
     version: "1.0.13",
@@ -166,23 +286,23 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
       es: [
         "Saneamiento integral del catalogo eliminacion de 117 negocios ficticios reparacion de 191 sitios web y 0 errores dns.",
         "106 suites de prueba pasando al 100% con 959 tests exitosos.",
-        "Despliegue verificado y sincronizado con Cloudflare Workers Edge."
+        "Despliegue verificado y sincronizado con Cloudflare Workers Edge.",
       ],
       en: [
         "Deployed release v1.0.13 with automated continuous verification.",
         "106 test suites passing at 100% with 959 successful tests.",
-        "Verified live edge deployment synchronized with Cloudflare Workers."
+        "Verified live edge deployment synchronized with Cloudflare Workers.",
       ],
       ca: [
         "Desplegada la versió v1.0.13 amb verificació contínua automatitzada.",
         "106 suites de prova passant al 100% amb 959 tests exitosos.",
-        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge."
+        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge.",
       ],
       de: [
         "Bereitstellung der Version v1.0.13 mit automatisierter Prüfung.",
         "106 Test-Suites zu 100% bestanden mit 959 erfolgreichen Tests.",
-        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers."
-      ]
+        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers.",
+      ],
     },
     entries: [
       {
@@ -191,22 +311,22 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
           es: "Saneamiento integral del catalogo eliminacion de 117 negocios ficticios reparacion de 191 sitios web y 0 errores dns",
           en: "Continuous Optimization: saneamiento integral del catalogo eliminacion de 117 negocios ficticios reparacion de 191 sitios web y 0 errores dns",
           ca: "Optimització Contínua: saneamiento integral del catalogo eliminacion de 117 negocios ficticios reparacion de 191 sitios web y 0 errores dns",
-          de: "Fortlaufende Optimierung: saneamiento integral del catalogo eliminacion de 117 negocios ficticios reparacion de 191 sitios web y 0 errores dns"
+          de: "Fortlaufende Optimierung: saneamiento integral del catalogo eliminacion de 117 negocios ficticios reparacion de 191 sitios web y 0 errores dns",
         },
         description: {
           es: "Actualización de plataforma v1.0.13. Saneamiento integral del catalogo eliminacion de 117 negocios ficticios reparacion de 191 sitios web y 0 errores dns. Sincronización continua de despliegue en Cloudflare Workers y trazabilidad auditada (GR-16).",
           en: "Platform release v1.0.13. Continuous Optimization: saneamiento integral del catalogo eliminacion de 117 negocios ficticios reparacion de 191 sitios web y 0 errores dns. Continuous Cloudflare Workers edge deployment synchronization and audited traceability (GR-16).",
           ca: "Actualització de plataforma v1.0.13. Optimització Contínua: saneamiento integral del catalogo eliminacion de 117 negocios ficticios reparacion de 191 sitios web y 0 errores dns. Sincronització contínua de desplegament a Cloudflare Workers i traçabilitat auditada (GR-16).",
-          de: "Plattform-Aktualisierung v1.0.13. Fortlaufende Optimierung: saneamiento integral del catalogo eliminacion de 117 negocios ficticios reparacion de 191 sitios web y 0 errores dns. Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16)."
+          de: "Plattform-Aktualisierung v1.0.13. Fortlaufende Optimierung: saneamiento integral del catalogo eliminacion de 117 negocios ficticios reparacion de 191 sitios web y 0 errores dns. Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16).",
         },
         badgeText: {
           es: "🛠️ Mejora",
           en: "🛠️ Fix",
           ca: "🛠️ Millora",
-          de: "🛠️ Optimierung"
-        }
-      }
-    ]
+          de: "🛠️ Optimierung",
+        },
+      },
+    ],
   },
   {
     version: "1.0.12",
@@ -228,23 +348,23 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
       es: [
         "Replace non-existent Parc de la Mar calisthenics with official Son Moix Street Workout park (GR-11 Zero Fake Data).",
         "106 suites de prueba pasando al 100% con 959 tests exitosos.",
-        "Despliegue verificado y sincronizado con Cloudflare Workers Edge."
+        "Despliegue verificado y sincronizado con Cloudflare Workers Edge.",
       ],
       en: [
         "Deployed release v1.0.12 with automated continuous verification.",
         "106 test suites passing at 100% with 959 successful tests.",
-        "Verified live edge deployment synchronized with Cloudflare Workers."
+        "Verified live edge deployment synchronized with Cloudflare Workers.",
       ],
       ca: [
         "Desplegada la versió v1.0.12 amb verificació contínua automatitzada.",
         "106 suites de prova passant al 100% amb 959 tests exitosos.",
-        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge."
+        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge.",
       ],
       de: [
         "Bereitstellung der Version v1.0.12 mit automatisierter Prüfung.",
         "106 Test-Suites zu 100% bestanden mit 959 erfolgreichen Tests.",
-        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers."
-      ]
+        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers.",
+      ],
     },
     entries: [
       {
@@ -253,22 +373,22 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
           es: "Replace non-existent Parc de la Mar calisthenics with official Son Moix Street Workout park (GR-11 Zero Fake Data)",
           en: "Continuous Optimization: replace non-existent Parc de la Mar calisthenics with official Son Moix Street Workout park (GR-11 Zero Fake Data)",
           ca: "Optimització Contínua: replace non-existent Parc de la Mar calisthenics with official Son Moix Street Workout park (GR-11 Zero Fake Data)",
-          de: "Fortlaufende Optimierung: replace non-existent Parc de la Mar calisthenics with official Son Moix Street Workout park (GR-11 Zero Fake Data)"
+          de: "Fortlaufende Optimierung: replace non-existent Parc de la Mar calisthenics with official Son Moix Street Workout park (GR-11 Zero Fake Data)",
         },
         description: {
           es: "Actualización de plataforma v1.0.12. Replace non-existent Parc de la Mar calisthenics with official Son Moix Street Workout park (GR-11 Zero Fake Data). Sincronización continua de despliegue en Cloudflare Workers y trazabilidad auditada (GR-16).",
           en: "Platform release v1.0.12. Continuous Optimization: replace non-existent Parc de la Mar calisthenics with official Son Moix Street Workout park (GR-11 Zero Fake Data). Continuous Cloudflare Workers edge deployment synchronization and audited traceability (GR-16).",
           ca: "Actualització de plataforma v1.0.12. Optimització Contínua: replace non-existent Parc de la Mar calisthenics with official Son Moix Street Workout park (GR-11 Zero Fake Data). Sincronització contínua de desplegament a Cloudflare Workers i traçabilitat auditada (GR-16).",
-          de: "Plattform-Aktualisierung v1.0.12. Fortlaufende Optimierung: replace non-existent Parc de la Mar calisthenics with official Son Moix Street Workout park (GR-11 Zero Fake Data). Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16)."
+          de: "Plattform-Aktualisierung v1.0.12. Fortlaufende Optimierung: replace non-existent Parc de la Mar calisthenics with official Son Moix Street Workout park (GR-11 Zero Fake Data). Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16).",
         },
         badgeText: {
           es: "🛠️ Mejora",
           en: "🛠️ Fix",
           ca: "🛠️ Millora",
-          de: "🛠️ Optimierung"
-        }
-      }
-    ]
+          de: "🛠️ Optimierung",
+        },
+      },
+    ],
   },
   {
     version: "1.0.11",
@@ -290,23 +410,23 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
       es: [
         "Enrich sports services specialties, add commercial clubs showcase to deporte and healthcheck.",
         "106 suites de prueba pasando al 100% con 959 tests exitosos.",
-        "Despliegue verificado y sincronizado con Cloudflare Workers Edge."
+        "Despliegue verificado y sincronizado con Cloudflare Workers Edge.",
       ],
       en: [
         "Deployed release v1.0.11 with automated continuous verification.",
         "106 test suites passing at 100% with 959 successful tests.",
-        "Verified live edge deployment synchronized with Cloudflare Workers."
+        "Verified live edge deployment synchronized with Cloudflare Workers.",
       ],
       ca: [
         "Desplegada la versió v1.0.11 amb verificació contínua automatitzada.",
         "106 suites de prova passant al 100% amb 959 tests exitosos.",
-        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge."
+        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge.",
       ],
       de: [
         "Bereitstellung der Version v1.0.11 mit automatisierter Prüfung.",
         "106 Test-Suites zu 100% bestanden mit 959 erfolgreichen Tests.",
-        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers."
-      ]
+        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers.",
+      ],
     },
     entries: [
       {
@@ -315,22 +435,22 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
           es: "Enrich sports services specialties, add commercial clubs showcase to deporte and healthcheck",
           en: "Continuous Optimization: enrich sports services specialties, add commercial clubs showcase to deporte and healthcheck",
           ca: "Optimització Contínua: enrich sports services specialties, add commercial clubs showcase to deporte and healthcheck",
-          de: "Fortlaufende Optimierung: enrich sports services specialties, add commercial clubs showcase to deporte and healthcheck"
+          de: "Fortlaufende Optimierung: enrich sports services specialties, add commercial clubs showcase to deporte and healthcheck",
         },
         description: {
           es: "Actualización de plataforma v1.0.11. Enrich sports services specialties, add commercial clubs showcase to deporte and healthcheck. Sincronización continua de despliegue en Cloudflare Workers y trazabilidad auditada (GR-16).",
           en: "Platform release v1.0.11. Continuous Optimization: enrich sports services specialties, add commercial clubs showcase to deporte and healthcheck. Continuous Cloudflare Workers edge deployment synchronization and audited traceability (GR-16).",
           ca: "Actualització de plataforma v1.0.11. Optimització Contínua: enrich sports services specialties, add commercial clubs showcase to deporte and healthcheck. Sincronització contínua de desplegament a Cloudflare Workers i traçabilitat auditada (GR-16).",
-          de: "Plattform-Aktualisierung v1.0.11. Fortlaufende Optimierung: enrich sports services specialties, add commercial clubs showcase to deporte and healthcheck. Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16)."
+          de: "Plattform-Aktualisierung v1.0.11. Fortlaufende Optimierung: enrich sports services specialties, add commercial clubs showcase to deporte and healthcheck. Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16).",
         },
         badgeText: {
           es: "✨ Novedad",
           en: "✨ Feature",
           ca: "✨ Novetat",
-          de: "✨ Neuheit"
-        }
-      }
-    ]
+          de: "✨ Neuheit",
+        },
+      },
+    ],
   },
   {
     version: "1.0.10",
@@ -352,23 +472,23 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
       es: [
         "Automated verified deploy and synchronization.",
         "106 suites de prueba pasando al 100% con 959 tests exitosos.",
-        "Despliegue verificado y sincronizado con Cloudflare Workers Edge."
+        "Despliegue verificado y sincronizado con Cloudflare Workers Edge.",
       ],
       en: [
         "Deployed release v1.0.10 with automated continuous verification.",
         "106 test suites passing at 100% with 959 successful tests.",
-        "Verified live edge deployment synchronized with Cloudflare Workers."
+        "Verified live edge deployment synchronized with Cloudflare Workers.",
       ],
       ca: [
         "Desplegada la versió v1.0.10 amb verificació contínua automatitzada.",
         "106 suites de prova passant al 100% amb 959 tests exitosos.",
-        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge."
+        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge.",
       ],
       de: [
         "Bereitstellung der Version v1.0.10 mit automatisierter Prüfung.",
         "106 Test-Suites zu 100% bestanden mit 959 erfolgreichen Tests.",
-        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers."
-      ]
+        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers.",
+      ],
     },
     entries: [
       {
@@ -377,22 +497,22 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
           es: "Automated verified deploy and synchronization",
           en: "Continuous Optimization: automated verified deploy and synchronization",
           ca: "Optimització Contínua: automated verified deploy and synchronization",
-          de: "Fortlaufende Optimierung: automated verified deploy and synchronization"
+          de: "Fortlaufende Optimierung: automated verified deploy and synchronization",
         },
         description: {
           es: "Actualización de plataforma v1.0.10. Automated verified deploy and synchronization. Sincronización continua de despliegue en Cloudflare Workers y trazabilidad auditada (GR-16).",
           en: "Platform release v1.0.10. Continuous Optimization: automated verified deploy and synchronization. Continuous Cloudflare Workers edge deployment synchronization and audited traceability (GR-16).",
           ca: "Actualització de plataforma v1.0.10. Optimització Contínua: automated verified deploy and synchronization. Sincronització contínua de desplegament a Cloudflare Workers i traçabilitat auditada (GR-16).",
-          de: "Plattform-Aktualisierung v1.0.10. Fortlaufende Optimierung: automated verified deploy and synchronization. Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16)."
+          de: "Plattform-Aktualisierung v1.0.10. Fortlaufende Optimierung: automated verified deploy and synchronization. Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16).",
         },
         badgeText: {
           es: "🛠️ Mejora",
           en: "🛠️ Fix",
           ca: "🛠️ Millora",
-          de: "🛠️ Optimierung"
-        }
-      }
-    ]
+          de: "🛠️ Optimierung",
+        },
+      },
+    ],
   },
   {
     version: "1.0.9",
@@ -414,23 +534,23 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
       es: [
         "Renovacion total imagenes seccion deportes y deduplicacion.",
         "106 suites de prueba pasando al 100% con 959 tests exitosos.",
-        "Despliegue verificado y sincronizado con Cloudflare Workers Edge."
+        "Despliegue verificado y sincronizado con Cloudflare Workers Edge.",
       ],
       en: [
         "Deployed release v1.0.9 with automated continuous verification.",
         "106 test suites passing at 100% with 959 successful tests.",
-        "Verified live edge deployment synchronized with Cloudflare Workers."
+        "Verified live edge deployment synchronized with Cloudflare Workers.",
       ],
       ca: [
         "Desplegada la versió v1.0.9 amb verificació contínua automatitzada.",
         "106 suites de prova passant al 100% amb 959 tests exitosos.",
-        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge."
+        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge.",
       ],
       de: [
         "Bereitstellung der Version v1.0.9 mit automatisierter Prüfung.",
         "106 Test-Suites zu 100% bestanden mit 959 erfolgreichen Tests.",
-        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers."
-      ]
+        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers.",
+      ],
     },
     entries: [
       {
@@ -439,22 +559,22 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
           es: "Renovacion total imagenes seccion deportes y deduplicacion",
           en: "Continuous Optimization: renovacion total imagenes seccion deportes y deduplicacion",
           ca: "Optimització Contínua: renovacion total imagenes seccion deportes y deduplicacion",
-          de: "Fortlaufende Optimierung: renovacion total imagenes seccion deportes y deduplicacion"
+          de: "Fortlaufende Optimierung: renovacion total imagenes seccion deportes y deduplicacion",
         },
         description: {
           es: "Actualización de plataforma v1.0.9. Renovacion total imagenes seccion deportes y deduplicacion. Sincronización continua de despliegue en Cloudflare Workers y trazabilidad auditada (GR-16).",
           en: "Platform release v1.0.9. Continuous Optimization: renovacion total imagenes seccion deportes y deduplicacion. Continuous Cloudflare Workers edge deployment synchronization and audited traceability (GR-16).",
           ca: "Actualització de plataforma v1.0.9. Optimització Contínua: renovacion total imagenes seccion deportes y deduplicacion. Sincronització contínua de desplegament a Cloudflare Workers i traçabilitat auditada (GR-16).",
-          de: "Plattform-Aktualisierung v1.0.9. Fortlaufende Optimierung: renovacion total imagenes seccion deportes y deduplicacion. Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16)."
+          de: "Plattform-Aktualisierung v1.0.9. Fortlaufende Optimierung: renovacion total imagenes seccion deportes y deduplicacion. Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16).",
         },
         badgeText: {
           es: "🛠️ Mejora",
           en: "🛠️ Fix",
           ca: "🛠️ Millora",
-          de: "🛠️ Optimierung"
-        }
-      }
-    ]
+          de: "🛠️ Optimierung",
+        },
+      },
+    ],
   },
   {
     version: "1.0.8",
@@ -477,26 +597,26 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
         "100% de las 45 instalaciones deportivas de Mallorca con fotografía individual y específica.",
         "Generación y curación de imágenes de alta fidelidad para circuitos de calistenia, running y pistas de atletismo.",
         "Deduplicación completa del repositorio de imágenes en /images/sports/.",
-        "Paso impecable de la suite de 107 archivos y 964 tests unitarios e integración."
+        "Paso impecable de la suite de 107 archivos y 964 tests unitarios e integración.",
       ],
       en: [
         "100% of all 45 sports POIs in Mallorca updated with individual, specific photography.",
         "High-fidelity visual generation and curation for calisthenics, trail running, and athletics tracks.",
         "Full deduplication of image assets across /images/sports/.",
-        "107 test suites and 964 tests passing with zero errors."
+        "107 test suites and 964 tests passing with zero errors.",
       ],
       ca: [
         "100% de les 45 instal·lacions esportives de Mallorca amb fotografia individualitzada.",
         "Generació i curació d'imatges d'alta fidelitat per a cal·listènia, running i pistes d'atletisme.",
         "Deduplicació completa dels actius a /images/sports/.",
-        "Superació neta de 107 suites de prova i 964 tests."
+        "Superació neta de 107 suites de prova i 964 tests.",
       ],
       de: [
         "100% aller 45 Sportanlagen auf Mallorca mit individueller, passender Fotografie.",
         "Generierung und Kuration hochauflösender Bilder für Calisthenics, Trail-Running und Leichtathletik.",
         "Vollständige Deduplizierung der Assets in /images/sports/.",
-        "107 Test-Suites und 964 Tests erfolgreich bestanden."
-      ]
+        "107 Test-Suites und 964 Tests erfolgreich bestanden.",
+      ],
     },
     entries: [
       {
@@ -518,9 +638,9 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
           en: "Sports 100%",
           ca: "Esports 100%",
           de: "Sport 100%",
-        }
-      }
-    ]
+        },
+      },
+    ],
   },
   {
     version: "1.0.7",
@@ -542,23 +662,23 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
       es: [
         "Enrich 139 businesses with 4-language highlights and servicesProvided.",
         "106 suites de prueba pasando al 100% con 959 tests exitosos.",
-        "Despliegue verificado y sincronizado con Cloudflare Workers Edge."
+        "Despliegue verificado y sincronizado con Cloudflare Workers Edge.",
       ],
       en: [
         "Deployed release v1.0.7 with automated continuous verification.",
         "106 test suites passing at 100% with 959 successful tests.",
-        "Verified live edge deployment synchronized with Cloudflare Workers."
+        "Verified live edge deployment synchronized with Cloudflare Workers.",
       ],
       ca: [
         "Desplegada la versió v1.0.7 amb verificació contínua automatitzada.",
         "106 suites de prova passant al 100% amb 959 tests exitosos.",
-        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge."
+        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge.",
       ],
       de: [
         "Bereitstellung der Version v1.0.7 mit automatisierter Prüfung.",
         "106 Test-Suites zu 100% bestanden mit 959 erfolgreichen Tests.",
-        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers."
-      ]
+        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers.",
+      ],
     },
     entries: [
       {
@@ -567,22 +687,22 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
           es: "Enrich 139 businesses with 4-language highlights and servicesProvided",
           en: "Continuous Optimization: enrich 139 businesses with 4-language highlights and servicesProvided",
           ca: "Optimització Contínua: enrich 139 businesses with 4-language highlights and servicesProvided",
-          de: "Fortlaufende Optimierung: enrich 139 businesses with 4-language highlights and servicesProvided"
+          de: "Fortlaufende Optimierung: enrich 139 businesses with 4-language highlights and servicesProvided",
         },
         description: {
           es: "Actualización de plataforma v1.0.7. Enrich 139 businesses with 4-language highlights and servicesProvided. Sincronización continua de despliegue en Cloudflare Workers y trazabilidad auditada (GR-16).",
           en: "Platform release v1.0.7. Continuous Optimization: enrich 139 businesses with 4-language highlights and servicesProvided. Continuous Cloudflare Workers edge deployment synchronization and audited traceability (GR-16).",
           ca: "Actualització de plataforma v1.0.7. Optimització Contínua: enrich 139 businesses with 4-language highlights and servicesProvided. Sincronització contínua de desplegament a Cloudflare Workers i traçabilitat auditada (GR-16).",
-          de: "Plattform-Aktualisierung v1.0.7. Fortlaufende Optimierung: enrich 139 businesses with 4-language highlights and servicesProvided. Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16)."
+          de: "Plattform-Aktualisierung v1.0.7. Fortlaufende Optimierung: enrich 139 businesses with 4-language highlights and servicesProvided. Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16).",
         },
         badgeText: {
           es: "✨ Novedad",
           en: "✨ Feature",
           ca: "✨ Novetat",
-          de: "✨ Neuheit"
-        }
-      }
-    ]
+          de: "✨ Neuheit",
+        },
+      },
+    ],
   },
   {
     version: "1.0.6",
@@ -604,23 +724,23 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
       es: [
         "Configure public/_headers for edge asset caching and multi-locale live healthcheck.",
         "106 suites de prueba pasando al 100% con 959 tests exitosos.",
-        "Despliegue verificado y sincronizado con Cloudflare Workers Edge."
+        "Despliegue verificado y sincronizado con Cloudflare Workers Edge.",
       ],
       en: [
         "Deployed release v1.0.6 with automated continuous verification.",
         "106 test suites passing at 100% with 959 successful tests.",
-        "Verified live edge deployment synchronized with Cloudflare Workers."
+        "Verified live edge deployment synchronized with Cloudflare Workers.",
       ],
       ca: [
         "Desplegada la versió v1.0.6 amb verificació contínua automatitzada.",
         "106 suites de prova passant al 100% amb 959 tests exitosos.",
-        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge."
+        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge.",
       ],
       de: [
         "Bereitstellung der Version v1.0.6 mit automatisierter Prüfung.",
         "106 Test-Suites zu 100% bestanden mit 959 erfolgreichen Tests.",
-        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers."
-      ]
+        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers.",
+      ],
     },
     entries: [
       {
@@ -629,22 +749,22 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
           es: "Configure public/_headers for edge asset caching and multi-locale live healthcheck",
           en: "Continuous Optimization: configure public/_headers for edge asset caching and multi-locale live healthcheck",
           ca: "Optimització Contínua: configure public/_headers for edge asset caching and multi-locale live healthcheck",
-          de: "Fortlaufende Optimierung: configure public/_headers for edge asset caching and multi-locale live healthcheck"
+          de: "Fortlaufende Optimierung: configure public/_headers for edge asset caching and multi-locale live healthcheck",
         },
         description: {
           es: "Actualización de plataforma v1.0.6. Configure public/_headers for edge asset caching and multi-locale live healthcheck. Sincronización continua de despliegue en Cloudflare Workers y trazabilidad auditada (GR-16).",
           en: "Platform release v1.0.6. Continuous Optimization: configure public/_headers for edge asset caching and multi-locale live healthcheck. Continuous Cloudflare Workers edge deployment synchronization and audited traceability (GR-16).",
           ca: "Actualització de plataforma v1.0.6. Optimització Contínua: configure public/_headers for edge asset caching and multi-locale live healthcheck. Sincronització contínua de desplegament a Cloudflare Workers i traçabilitat auditada (GR-16).",
-          de: "Plattform-Aktualisierung v1.0.6. Fortlaufende Optimierung: configure public/_headers for edge asset caching and multi-locale live healthcheck. Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16)."
+          de: "Plattform-Aktualisierung v1.0.6. Fortlaufende Optimierung: configure public/_headers for edge asset caching and multi-locale live healthcheck. Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16).",
         },
         badgeText: {
           es: "⚡ Rendimiento",
           en: "⚡ Performance",
           ca: "⚡ Rendiment",
-          de: "⚡ Leistung"
-        }
-      }
-    ]
+          de: "⚡ Leistung",
+        },
+      },
+    ],
   },
   {
     version: "1.0.5",
@@ -666,23 +786,23 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
       es: [
         "Replace duplicate and generic images with authentic unique local photos across catalog.",
         "106 suites de prueba pasando al 100% con 959 tests exitosos.",
-        "Despliegue verificado y sincronizado con Cloudflare Workers Edge."
+        "Despliegue verificado y sincronizado con Cloudflare Workers Edge.",
       ],
       en: [
         "Deployed release v1.0.5 with automated continuous verification.",
         "106 test suites passing at 100% with 959 successful tests.",
-        "Verified live edge deployment synchronized with Cloudflare Workers."
+        "Verified live edge deployment synchronized with Cloudflare Workers.",
       ],
       ca: [
         "Desplegada la versió v1.0.5 amb verificació contínua automatitzada.",
         "106 suites de prova passant al 100% amb 959 tests exitosos.",
-        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge."
+        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge.",
       ],
       de: [
         "Bereitstellung der Version v1.0.5 mit automatisierter Prüfung.",
         "106 Test-Suites zu 100% bestanden mit 959 erfolgreichen Tests.",
-        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers."
-      ]
+        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers.",
+      ],
     },
     entries: [
       {
@@ -691,22 +811,22 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
           es: "Replace duplicate and generic images with authentic unique local photos across catalog",
           en: "Continuous Optimization: replace duplicate and generic images with authentic unique local photos across catalog",
           ca: "Optimització Contínua: replace duplicate and generic images with authentic unique local photos across catalog",
-          de: "Fortlaufende Optimierung: replace duplicate and generic images with authentic unique local photos across catalog"
+          de: "Fortlaufende Optimierung: replace duplicate and generic images with authentic unique local photos across catalog",
         },
         description: {
           es: "Actualización de plataforma v1.0.5. Replace duplicate and generic images with authentic unique local photos across catalog. Sincronización continua de despliegue en Cloudflare Workers y trazabilidad auditada (GR-16).",
           en: "Platform release v1.0.5. Continuous Optimization: replace duplicate and generic images with authentic unique local photos across catalog. Continuous Cloudflare Workers edge deployment synchronization and audited traceability (GR-16).",
           ca: "Actualització de plataforma v1.0.5. Optimització Contínua: replace duplicate and generic images with authentic unique local photos across catalog. Sincronització contínua de desplegament a Cloudflare Workers i traçabilitat auditada (GR-16).",
-          de: "Plattform-Aktualisierung v1.0.5. Fortlaufende Optimierung: replace duplicate and generic images with authentic unique local photos across catalog. Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16)."
+          de: "Plattform-Aktualisierung v1.0.5. Fortlaufende Optimierung: replace duplicate and generic images with authentic unique local photos across catalog. Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16).",
         },
         badgeText: {
           es: "🛠️ Mejora",
           en: "🛠️ Fix",
           ca: "🛠️ Millora",
-          de: "🛠️ Optimierung"
-        }
-      }
-    ]
+          de: "🛠️ Optimierung",
+        },
+      },
+    ],
   },
   {
     version: "1.0.4",
@@ -728,23 +848,23 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
       es: [
         "Auto-bump version on each push and deploy (GR-16).",
         "106 suites de prueba pasando al 100% con 959 tests exitosos.",
-        "Despliegue verificado y sincronizado con Cloudflare Workers Edge."
+        "Despliegue verificado y sincronizado con Cloudflare Workers Edge.",
       ],
       en: [
         "Deployed release v1.0.4 with automated continuous verification.",
         "106 test suites passing at 100% with 959 successful tests.",
-        "Verified live edge deployment synchronized with Cloudflare Workers."
+        "Verified live edge deployment synchronized with Cloudflare Workers.",
       ],
       ca: [
         "Desplegada la versió v1.0.4 amb verificació contínua automatitzada.",
         "106 suites de prova passant al 100% amb 959 tests exitosos.",
-        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge."
+        "Desplegament verificat i sincronitzat amb Cloudflare Workers Edge.",
       ],
       de: [
         "Bereitstellung der Version v1.0.4 mit automatisierter Prüfung.",
         "106 Test-Suites zu 100% bestanden mit 959 erfolgreichen Tests.",
-        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers."
-      ]
+        "Geprüfte Live-Bereitstellung synchronisiert mit Cloudflare Workers.",
+      ],
     },
     entries: [
       {
@@ -753,22 +873,22 @@ export const CHANGELOG_RELEASES: ReleaseLog[] = [
           es: "Auto-bump version on each push and deploy (GR-16)",
           en: "Continuous Optimization: auto-bump version on each push and deploy (GR-16)",
           ca: "Optimització Contínua: auto-bump version on each push and deploy (GR-16)",
-          de: "Fortlaufende Optimierung: auto-bump version on each push and deploy (GR-16)"
+          de: "Fortlaufende Optimierung: auto-bump version on each push and deploy (GR-16)",
         },
         description: {
           es: "Actualización de plataforma v1.0.4. Auto-bump version on each push and deploy (GR-16). Sincronización continua de despliegue en Cloudflare Workers y trazabilidad auditada (GR-16).",
           en: "Platform release v1.0.4. Continuous Optimization: auto-bump version on each push and deploy (GR-16). Continuous Cloudflare Workers edge deployment synchronization and audited traceability (GR-16).",
           ca: "Actualització de plataforma v1.0.4. Optimització Contínua: auto-bump version on each push and deploy (GR-16). Sincronització contínua de desplegament a Cloudflare Workers i traçabilitat auditada (GR-16).",
-          de: "Plattform-Aktualisierung v1.0.4. Fortlaufende Optimierung: auto-bump version on each push and deploy (GR-16). Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16)."
+          de: "Plattform-Aktualisierung v1.0.4. Fortlaufende Optimierung: auto-bump version on each push and deploy (GR-16). Kontinuierliche Bereitstellung auf Cloudflare Workers und auditierte Nachverfolgbarkeit (GR-16).",
         },
         badgeText: {
           es: "✨ Novedad",
           en: "✨ Feature",
           ca: "✨ Novetat",
-          de: "✨ Neuheit"
-        }
-      }
-    ]
+          de: "✨ Neuheit",
+        },
+      },
+    ],
   },
 
   {

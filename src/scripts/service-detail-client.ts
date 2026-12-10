@@ -245,7 +245,7 @@ export function initServiceDetailClient() {
           applicantPhone: phone,
           verificationProof: cif,
           businessTaxId: isProofUrl ? "" : cif.toUpperCase(),
-          documentUrl: isProofUrl ? cif : undefined,
+          ...(isProofUrl ? { documentUrl: cif } : {}),
           verificationMethod: isProofUrl ? "official_document" : "manual_notarial",
         });
 
@@ -399,14 +399,15 @@ export function initServiceDetailClient() {
 
         const user = auth.currentUser;
         const reportId = `rep-${serviceId}-${Date.now()}`;
+        const finalEmail = reporterEmail || user?.email;
         await createServiceReport(db, {
           id: reportId,
           serviceId,
           serviceName,
           category,
           description,
-          reporterUid: user?.uid,
-          reporterEmail: reporterEmail || user?.email || undefined,
+          ...(user?.uid ? { reporterUid: user.uid } : {}),
+          ...(finalEmail ? { reporterEmail: finalEmail } : {}),
         });
 
         if (alertSuccess) alertSuccess.style.display = "block";

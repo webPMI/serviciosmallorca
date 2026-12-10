@@ -69,5 +69,17 @@
   "500.retry": "Reintentar ara",
   "500.backHome": "Tornar a l'Inici",
   "500.exploreServices": "Explorar Serveis",
-  "nav.section.explore": "Explorar"
+  "nav.section.explore": "Explorar",
+  "admin.payments.tab": "Pagaments i Comptabilitat",
+  "admin.payments.summary": "Resum comptable",
+  "admin.payments.confirmed": "Confirmat",
+  "admin.payments.sandbox": "Sandbox registrat",
+  "admin.payments.rejected": "Rebutjat",
+  "admin.payments.tax": "IVA estimat (21%)",
+  "admin.payments.title": "Pagaments i factures del Quadre d'Honor",
+  "admin.payments.loading": "S'estan carregant les operacions...",
+  "admin.payments.filter": "Filtrar operacions",
+  "admin.payments.all": "Totes",
+  "admin.payments.refresh": "Actualitzar",
+  "admin.payments.export": "Exportar CSV"
 }

@@ -1,7 +1,7 @@
 {
   "name": "servicios-mallorca",
   "type": "module",
-  "version": "1.0.14",
+  "version": "1.0.15",
   "engines": {
     "node": ">=22.6.0"
   },

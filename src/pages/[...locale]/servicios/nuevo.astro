@@ -103,6 +103,26 @@ const translations = await loadTranslations(locale);
             />
           </div>
 
+          <div class="form-group">
+            <label class="form-label" for="srv-whatsapp">💬 WhatsApp directo (opcional)</label>
+            <input type="tel" id="srv-whatsapp" class="form-input" placeholder="+34 600 000 000" />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="srv-email">✉️ Email público del negocio (opcional)</label>
+            <input type="email" id="srv-email" class="form-input" placeholder="contacto@tunegocio.com" />
+          </div>
+
+          <div class="form-group span-2">
+            <label class="form-label" for="srv-schedule">🕒 Horario comercial (opcional)</label>
+            <input
+              type="text"
+              id="srv-schedule"
+              class="form-input"
+              placeholder="Ej: Lun - Vie 09:00 - 20:00, Sáb 10:00 - 14:00"
+            />
+          </div>
+
           <div class="form-group span-2">
             <label class="form-label" for="srv-desc">{translations["services.newBusinessDescription"]}</label>
             <textarea
@@ -110,6 +130,80 @@ const translations = await loadTranslations(locale);
               class="form-input form-textarea"
               required
               placeholder={translations["services.newBusinessDescriptionPlaceholder"]}></textarea>
+          </div>
+
+          <div class="form-group span-2">
+            <label class="form-label" for="srv-services"
+              >✨ Especialidades o servicios (separados por comas, opcional)</label
+            >
+            <input
+              type="text"
+              id="srv-services"
+              class="form-input"
+              placeholder="Ej: Menú del día, Terraza exterior, Reservas online, Parking"
+            />
+          </div>
+
+          <!-- Enlaces y Redes Sociales -->
+          <div class="form-section-divider span-2">
+            <span>🔗 Enlaces, Carta Digital y Redes Sociales (opcional)</span>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="srv-instagram">📸 Instagram (URL)</label>
+            <input type="url" id="srv-instagram" class="form-input" placeholder="https://instagram.com/tunegocio" />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="srv-facebook">📘 Facebook (URL)</label>
+            <input type="url" id="srv-facebook" class="form-input" placeholder="https://facebook.com/tunegocio" />
+          </div>
+
+          <div class="form-group span-2">
+            <label class="form-label" for="srv-menu-url">🍽️ Carta Digital / Catálogo / Reservas (URL)</label>
+            <input type="url" id="srv-menu-url" class="form-input" placeholder="https://tunegocio.com/carta" />
+          </div>
+
+          <!-- Fotos: Subida de Archivo + Enlace HTTPS -->
+          <div class="form-section-divider span-2">
+            <span>📷 Fotos del Negocio — Sube archivos o pega enlaces https:// (opcional)</span>
+          </div>
+
+          <div class="form-group span-2">
+            <label class="form-label" for="srv-image-url">🖼️ Foto principal (enlace https:// o sube una foto)</label>
+            <div class="media-input-row">
+              <input
+                type="url"
+                id="srv-image-url"
+                class="form-input"
+                placeholder="https://ejemplo.com/foto-principal.jpg"
+              />
+              <label class="btn btn-secondary upload-trigger-btn" for="srv-image-file"> 📤 Subir foto </label>
+              <input type="file" id="srv-image-file" accept="image/jpeg,image/png,image/webp" hidden />
+            </div>
+            <div id="srv-image-upload-status" class="upload-status-text" aria-live="polite"></div>
+            <div id="srv-image-preview" class="photo-preview-box" style="display: none;">
+              <img id="srv-image-preview-img" src="" alt="Vista previa foto principal" />
+            </div>
+          </div>
+
+          <div class="form-group span-2">
+            <label class="form-label" for="srv-gallery-urls"
+              >🖼️ Galería adicional (hasta 4 enlaces https:// uno por línea, o sube fotos)</label
+            >
+            <textarea
+              id="srv-gallery-urls"
+              class="form-input"
+              rows="3"
+              placeholder="https://ejemplo.com/interior.jpg
+https://ejemplo.com/terraza.jpg"></textarea>
+            <div class="gallery-upload-bar">
+              <label class="btn btn-secondary btn-sm upload-trigger-btn" for="srv-gallery-files">
+                📤 Añadir fotos desde dispositivo (máx. 4)
+              </label>
+              <input type="file" id="srv-gallery-files" accept="image/jpeg,image/png,image/webp" multiple hidden />
+              <span id="srv-gallery-upload-status" class="upload-status-text" aria-live="polite"></span>
+            </div>
           </div>
 
           <div class="form-actions span-2">
@@ -225,6 +319,65 @@ const translations = await loadTranslations(locale);
     text-align: center;
   }
 
+  .form-section-divider {
+    margin-top: var(--space-sm);
+    padding-top: var(--space-md);
+    border-top: 1px dashed var(--color-surface-border);
+    font-size: var(--font-size-sm);
+    font-weight: 800;
+    color: var(--color-primary);
+  }
+
+  .media-input-row {
+    display: flex;
+    gap: var(--space-xs);
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .media-input-row .form-input {
+    flex: 1 1 240px;
+  }
+
+  .upload-trigger-btn {
+    cursor: pointer;
+    white-space: nowrap;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .gallery-upload-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+    margin-top: 0.35rem;
+  }
+
+  .upload-status-text {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+    margin-top: 0.2rem;
+  }
+
+  .photo-preview-box {
+    margin-top: 0.5rem;
+    border-radius: var(--border-radius-sm);
+    overflow: hidden;
+    border: 1px solid var(--color-surface-border);
+    max-width: 320px;
+    aspect-ratio: 16 / 9;
+    background: var(--color-bg);
+  }
+
+  .photo-preview-box img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
   @media (max-width: 640px) {
     .form-grid {
       grid-template-columns: 1fr;
@@ -243,6 +396,81 @@ const translations = await loadTranslations(locale);
   import { createServiceSubmission } from "../../../lib/serviceActions";
   import { validateSubmissionForm } from "../../../lib/ownershipValidation";
   import { checkRateLimit } from "../../../lib/managerSecurityEngine";
+  import { uploadBusinessImage } from "../../../lib/mediaUpload";
+
+  const imageUrlInput = document.getElementById("srv-image-url") as HTMLInputElement | null;
+  const imageFileInput = document.getElementById("srv-image-file") as HTMLInputElement | null;
+  const imageUploadStatus = document.getElementById("srv-image-upload-status");
+  const imagePreviewBox = document.getElementById("srv-image-preview");
+  const imagePreviewImg = document.getElementById("srv-image-preview-img") as HTMLImageElement | null;
+
+  const galleryTextarea = document.getElementById("srv-gallery-urls") as HTMLTextAreaElement | null;
+  const galleryFilesInput = document.getElementById("srv-gallery-files") as HTMLInputElement | null;
+  const galleryUploadStatus = document.getElementById("srv-gallery-upload-status");
+
+  function syncImagePreview(url: string) {
+    if (!imagePreviewBox || !imagePreviewImg) return;
+    if (/^https:\/\/.+/i.test(url.trim())) {
+      imagePreviewImg.src = url.trim();
+      imagePreviewBox.style.display = "block";
+    } else {
+      imagePreviewBox.style.display = "none";
+      imagePreviewImg.src = "";
+    }
+  }
+
+  imageUrlInput?.addEventListener("input", () => syncImagePreview(imageUrlInput.value));
+
+  imageFileInput?.addEventListener("change", async () => {
+    const file = imageFileInput.files?.[0];
+    if (!file) return;
+    const user = auth.currentUser;
+    if (!user) {
+      if (imageUploadStatus) imageUploadStatus.textContent = "Inicia sesión antes de subir fotos.";
+      return;
+    }
+    if (imageUploadStatus) imageUploadStatus.textContent = "⏳ Subiendo foto principal...";
+    try {
+      const url = await uploadBusinessImage(file, user.uid, "submission-main");
+      if (imageUrlInput) imageUrlInput.value = url;
+      syncImagePreview(url);
+      if (imageUploadStatus) imageUploadStatus.textContent = "✅ Foto subida correctamente.";
+    } catch (err: any) {
+      if (imageUploadStatus) imageUploadStatus.textContent = `⚠️ ${err?.message || err}`;
+    } finally {
+      imageFileInput.value = "";
+    }
+  });
+
+  galleryFilesInput?.addEventListener("change", async () => {
+    const files = Array.from(galleryFilesInput.files || []).slice(0, 4);
+    if (files.length === 0) return;
+    const user = auth.currentUser;
+    if (!user) {
+      if (galleryUploadStatus) galleryUploadStatus.textContent = "Inicia sesión antes de subir fotos.";
+      return;
+    }
+    if (galleryUploadStatus) galleryUploadStatus.textContent = `⏳ Subiendo ${files.length} foto(s)...`;
+    const uploaded: string[] = [];
+    for (const file of files) {
+      try {
+        const url = await uploadBusinessImage(file, user.uid, "submission-gallery");
+        uploaded.push(url);
+      } catch (err: any) {
+        if (galleryUploadStatus) galleryUploadStatus.textContent = `⚠️ ${err?.message || err}`;
+      }
+    }
+    if (uploaded.length > 0 && galleryTextarea) {
+      const current = galleryTextarea.value
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      const merged = Array.from(new Set([...current, ...uploaded])).slice(0, 4);
+      galleryTextarea.value = merged.join("\n");
+      if (galleryUploadStatus) galleryUploadStatus.textContent = `✅ ${uploaded.length} foto(s) añadidas a la galería.`;
+    }
+    galleryFilesInput.value = "";
+  });
 
   const form = document.getElementById("new-service-form") as HTMLFormElement;
   if (form) {
@@ -296,6 +524,28 @@ const translations = await loadTranslations(locale);
           throw new Error(validation.errors.join(" "));
         }
 
+        const whatsapp = (document.getElementById("srv-whatsapp") as HTMLInputElement | null)?.value.trim();
+        const email = (document.getElementById("srv-email") as HTMLInputElement | null)?.value.trim();
+        const schedule = (document.getElementById("srv-schedule") as HTMLInputElement | null)?.value.trim();
+        const instagram = (document.getElementById("srv-instagram") as HTMLInputElement | null)?.value.trim();
+        const facebook = (document.getElementById("srv-facebook") as HTMLInputElement | null)?.value.trim();
+        const menuUrl = (document.getElementById("srv-menu-url") as HTMLInputElement | null)?.value.trim();
+        const image = imageUrlInput?.value.trim();
+        const gallery = (galleryTextarea?.value || "")
+          .split(/\r?\n/)
+          .map((u) => u.trim())
+          .filter((u) => /^https:\/\/.+/i.test(u))
+          .slice(0, 4);
+        const servicesProvided = ((document.getElementById("srv-services") as HTMLInputElement | null)?.value || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .slice(0, 12);
+
+        const socialLinks: { instagram?: string; facebook?: string } = {};
+        if (instagram && /^https:\/\/.+/i.test(instagram)) socialLinks.instagram = instagram;
+        if (facebook && /^https:\/\/.+/i.test(facebook)) socialLinks.facebook = facebook;
+
         const subId = `sub-${Date.now()}-${user.uid.slice(0, 6)}`;
         await createServiceSubmission(db, {
           id: subId,
@@ -303,10 +553,19 @@ const translations = await loadTranslations(locale);
           applicantName: user.displayName || validation.sanitized.name,
           applicantEmail: user.email || "",
           ...validation.sanitized,
+          ...(whatsapp ? { whatsapp } : {}),
+          ...(email ? { email } : {}),
+          ...(schedule ? { schedule } : {}),
+          ...(menuUrl && /^https:\/\/.+/i.test(menuUrl) ? { menuUrl } : {}),
+          ...(image && /^https:\/\/.+/i.test(image) ? { image } : {}),
+          ...(gallery.length > 0 ? { gallery } : {}),
+          ...(Object.keys(socialLinks).length > 0 ? { socialLinks } : {}),
+          ...(servicesProvided.length > 0 ? { servicesProvided } : {}),
         });
 
         if (alertSuccess) alertSuccess.style.display = "block";
         form.reset();
+        syncImagePreview("");
       } catch (err: any) {
         if (alertError) {
           alertError.textContent = `${errorPrefixMsg} ${err.message || err}`;

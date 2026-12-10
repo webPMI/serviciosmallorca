@@ -439,7 +439,8 @@ export function processHonorBid(
     avatarImage: service.image,
   };
 
-  const updatedList = rankHonorList([newEntry, ...sortedList]);
+  const entriesWithoutExistingService = sortedList.filter((entry) => entry.serviceId !== service.id);
+  const updatedList = rankHonorList([newEntry, ...entriesWithoutExistingService]);
   const newPosition = updatedList.findIndex((e) => e.id === newEntry.id) + 1;
   const displacedCount = sortedList.length;
   const auditId = `audit_honor_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -478,7 +479,9 @@ export function processHonorBid(
         displacedCount,
         hasDisplacementAlert: Boolean(displacementAlert),
       },
-    }).catch(() => {});
+    }).catch((err) => {
+      console.error("[HonorEngine] No se pudo persistir la auditoría de puja:", err);
+    });
   }
 
   return {

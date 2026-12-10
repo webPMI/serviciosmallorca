@@ -13,6 +13,7 @@ const fb = vi.hoisted(() => ({
   getDocs: vi.fn(),
   getDoc: vi.fn(),
   updateDoc: vi.fn(),
+  deleteDoc: vi.fn(),
 }));
 
 vi.mock("firebase/firestore", () => ({
@@ -22,6 +23,7 @@ vi.mock("firebase/firestore", () => ({
   where: (...args: unknown[]) => args,
   orderBy: (...args: unknown[]) => args,
   limit: (n: number) => ({ limit: n }),
+  startAfter: (d: unknown) => ({ startAfter: d }),
   serverTimestamp: () => ({ serverTimestamp: true }),
   arrayUnion: (v: string) => ({ union: v }),
   arrayRemove: (v: string) => ({ remove: v }),
@@ -30,6 +32,7 @@ vi.mock("firebase/firestore", () => ({
   getDocs: fb.getDocs,
   getDoc: fb.getDoc,
   updateDoc: fb.updateDoc,
+  deleteDoc: fb.deleteDoc,
 }));
 
 vi.mock("../../src/lib/firebase", () => ({ db: { kind: "db" } }));
@@ -39,11 +42,22 @@ import {
   addServiceReview,
   toggleReviewHelpful,
   getForumTopics,
+  getForumTopicsPage,
   getForumTopicBySlug,
   createForumTopic,
+  updateForumTopic,
+  deleteForumTopic,
   toggleTopicLike,
   getForumReplies,
   addForumReply,
+  toggleReplyLike,
+  updateForumReply,
+  deleteForumReply,
+  deleteForumReplyAsAdmin,
+  createForumReport,
+  getAllForumReports,
+  updateForumReportStatus,
+  FORUM_LIMITS,
 } from "../../src/lib/community";
 
 function snapOf(rows: Array<{ id: string; data: Record<string, unknown> }>) {
@@ -58,6 +72,7 @@ beforeEach(() => {
   fb.getDocs.mockReset();
   fb.getDoc.mockReset();
   fb.updateDoc.mockReset();
+  fb.deleteDoc.mockReset();
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -99,14 +114,14 @@ describe("Service Reviews · getServiceReviews", () => {
     });
   });
 
-  it("devuelve [] avisando por consola si Firestore falla", async () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("devuelve [] reportando por telemetría si Firestore falla", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       fb.getDocs.mockRejectedValue(new Error("offline"));
       expect(await getServiceReviews("svc-err")).toEqual([]);
-      expect(warnSpy).toHaveBeenCalled();
+      expect(errSpy).toHaveBeenCalled();
     } finally {
-      warnSpy.mockRestore();
+      errSpy.mockRestore();
     }
   });
 });
@@ -246,7 +261,7 @@ describe("Forum · createForumTopic", () => {
     fb.addDoc.mockResolvedValue({ id: "id-2" });
     const res = await createForumTopic({
       title: "Guía veranos en Sóller",
-      content: "Ideas",
+      content: "Ideas para pasar el verano en Sóller",
       category: "guias",
       authorUid: "u",
       authorName: "N",
@@ -285,13 +300,13 @@ describe("Forum · getForumReplies / addForumReply", () => {
     expect(replies[0].authorAvatar).toBe("💬");
   });
 
-  it("getForumReplies captura errores y devuelve array vacío con advertencia segura", async () => {
+  it("getForumReplies captura errores, reporta telemetría y devuelve array vacío", async () => {
     fb.getDocs.mockRejectedValue(new Error("network failure"));
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const replies = await getForumReplies("t-error-topic");
     expect(replies).toEqual([]);
-    expect(warnSpy).toHaveBeenCalled();
-    warnSpy.mockRestore();
+    expect(errSpy).toHaveBeenCalled();
+    errSpy.mockRestore();
   });
 
   it("addForumReply incrementa repliesCount y tolera fallo del contador (persistencia garantizada)", async () => {
@@ -302,13 +317,13 @@ describe("Forum · getForumReplies / addForumReply", () => {
 
     // segundo intento: el updateDoc del contador falla → el reply igualmente se crea
     fb.updateDoc.mockRejectedValue(new Error("race condition"));
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const second = await addForumReply({ topicId: "t5", content: "Otra", authorUid: "u", authorName: "A" });
+      const second = await addForumReply({ topicId: "t5", content: "Otra", authorUid: "u9", authorName: "A" });
       expect(second).toBe("reply-7");
-      expect(warnSpy).toHaveBeenCalled();
+      expect(errSpy).toHaveBeenCalled();
     } finally {
-      warnSpy.mockRestore();
+      errSpy.mockRestore();
     }
   });
 
@@ -319,5 +334,303 @@ describe("Forum · getForumReplies / addForumReply", () => {
     expect(payload.content).toBe("respuesta");
     expect(payload.authorAvatar).toBe("💬");
     expect(payload.likedUsers).toEqual([]);
+  });
+});
+
+// -----------------------------------------------------------------------------
+// Forum hardening: validación, rate-limit, paginación, edición, replies, reportes
+// -----------------------------------------------------------------------------
+
+describe("Forum · createForumTopic endurecido", () => {
+  it("normaliza avatar: https se conserva, javascript:/texto largo cae a 🌴", async () => {
+    fb.addDoc.mockResolvedValue({ id: "t-av" });
+    await createForumTopic({
+      title: "Test avatar url",
+      content: "Contenido suficientemente largo para el foro",
+      authorUid: "u-av1",
+      authorName: "A",
+      authorAvatar: "https://lh3.googleusercontent.com/a/abc",
+    });
+    expect(fb.addDoc.mock.calls[0][1].authorAvatar).toBe("https://lh3.googleusercontent.com/a/abc");
+
+    fb.addDoc.mockClear();
+    await createForumTopic({
+      title: "Test avatar malo",
+      content: "Contenido suficientemente largo para el foro",
+      authorUid: "u-av2",
+      authorName: "A",
+      authorAvatar: "javascript:alert(1)",
+    });
+    expect(fb.addDoc.mock.calls[0][1].authorAvatar).toBe("🌴");
+  });
+
+  it("categoría inválida degrada a 'preguntas' (nunca persiste valores fuera de taxonomía)", async () => {
+    fb.addDoc.mockResolvedValue({ id: "t-cat" });
+    await createForumTopic({
+      title: "Categoría rara",
+      content: "Contenido suficientemente largo para el foro",
+      category: "inventada" as never,
+      authorUid: "u-cat",
+      authorName: "A",
+    });
+    expect(fb.addDoc.mock.calls[0][1].category).toBe("preguntas");
+  });
+
+  it("respeta las 6 categorías escribibles incluida 'emprendimientos' y 'rutas'", async () => {
+    fb.addDoc.mockResolvedValue({ id: "t-cat2" });
+    await createForumTopic({
+      title: "Ruta por la Serra",
+      content: "Contenido suficientemente largo para el foro",
+      category: "rutas",
+      authorUid: "u-cat2",
+      authorName: "A",
+    });
+    expect(fb.addDoc.mock.calls[0][1].category).toBe("rutas");
+  });
+
+  it("lanza ForumRequestError content_too_long si el contenido excede el límite de rules", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(
+        createForumTopic({
+          title: "Título válido suficiente",
+          content: "x".repeat(FORUM_LIMITS.topicContentMax + 1),
+          authorUid: "u-long",
+          authorName: "A",
+        }),
+      ).rejects.toMatchObject({ code: "content_too_long", name: "ForumRequestError" });
+    } finally {
+      errSpy.mockRestore();
+    }
+    expect(fb.addDoc).not.toHaveBeenCalled();
+  });
+
+  it("lanza ForumRequestError empty_content con título demasiado corto", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(
+        createForumTopic({
+          title: "abc",
+          content: "Contenido suficientemente largo",
+          authorUid: "u-short",
+          authorName: "A",
+        }),
+      ).rejects.toMatchObject({ code: "empty_content" });
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it("rate-limit: bloquea al superar 5 temas/hora por usuario", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    fb.addDoc.mockResolvedValue({ id: "t-rl" });
+    try {
+      for (let i = 0; i < 5; i++) {
+        await createForumTopic({
+          title: `Tema rate limit número ${i} con texto largo`,
+          content: "Contenido suficientemente largo para el foro",
+          authorUid: "u-spam",
+          authorName: "A",
+        });
+      }
+      await expect(
+        createForumTopic({
+          title: "Sexto tema que debe fallar por rate limit",
+          content: "Contenido suficientemente largo para el foro",
+          authorUid: "u-spam",
+          authorName: "A",
+        }),
+      ).rejects.toMatchObject({ code: "rate_limited" });
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+});
+
+describe("Forum · getForumTopicsPage (paginación real)", () => {
+  it("devuelve página con cursor y hasMore para 'Cargar más'", async () => {
+    const docs = Array.from({ length: 25 }, (_, i) => ({
+      id: `t${i}`,
+      data: { title: `Tema ${i}`, createdAt: "2026-01-01T00:00:00.000Z" },
+    }));
+    fb.getDocs.mockResolvedValue(snapOf(docs));
+
+    const page = await getForumTopicsPage("todas", { pageSize: 25 });
+    expect(page.topics).toHaveLength(25);
+    expect(page.hasMore).toBe(true);
+    expect(page.lastDoc).toBeTruthy();
+    expect(page.topics[0].title).toBe("Tema 0");
+  });
+
+  it("hasMore=false cuando la página viene incompleta", async () => {
+    fb.getDocs.mockResolvedValue(snapOf([{ id: "t1", data: { title: "Único" } }]));
+    const page = await getForumTopicsPage(undefined, { pageSize: 25 });
+    expect(page.hasMore).toBe(false);
+    expect(page.topics).toHaveLength(1);
+  });
+});
+
+describe("Forum · updateForumTopic / deleteForumTopic", () => {
+  it("updateForumTopic solo envía los campos editables validados", async () => {
+    await updateForumTopic("t-edit", {
+      title: "  Nuevo título válido  ",
+      content: "Contenido nuevo suficientemente largo",
+    });
+    const [, payload] = fb.updateDoc.mock.calls[0];
+    expect(payload.title).toBe("Nuevo título válido");
+    expect(payload.content).toBe("Contenido nuevo suficientemente largo");
+    expect(payload.category).toBeUndefined();
+    expect(payload.authorUid).toBeUndefined();
+  });
+
+  it("updateForumTopic rechaza categoría fuera de taxonomía", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(updateForumTopic("t-edit2", { category: "hack" as never })).rejects.toMatchObject({
+        code: "invalid_category",
+      });
+    } finally {
+      errSpy.mockRestore();
+    }
+    expect(fb.updateDoc).not.toHaveBeenCalled();
+  });
+
+  it("deleteForumTopic borra el documento", async () => {
+    await deleteForumTopic("t-del");
+    expect(fb.deleteDoc).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Forum · toggleReplyLike / updateForumReply / deleteForumReply", () => {
+  it("toggleReplyLike alterna like igual que en topics", async () => {
+    fb.getDoc.mockResolvedValue({ exists: true, data: () => ({ likedUsers: [], likesCount: 0 }) });
+    expect(await toggleReplyLike("rep-1", "u-like")).toBe(true);
+    expect(fb.updateDoc.mock.calls[0][1]).toEqual({ likedUsers: { union: "u-like" }, likesCount: { increment: 1 } });
+
+    fb.getDoc.mockResolvedValue({ exists: true, data: () => ({ likedUsers: ["u-like"], likesCount: 1 }) });
+    expect(await toggleReplyLike("rep-1", "u-like")).toBe(false);
+    expect(fb.updateDoc.mock.calls[1][1]).toEqual({ likedUsers: { remove: "u-like" }, likesCount: { increment: -1 } });
+  });
+
+  it("updateForumReply valida longitud y escribe solo content", async () => {
+    await updateForumReply("rep-edit", "Respuesta editada válida");
+    expect(fb.updateDoc.mock.calls[0][1]).toEqual({ content: "Respuesta editada válida" });
+
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(updateForumReply("rep-edit2", "")).rejects.toMatchObject({ code: "empty_content" });
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it("deleteForumReply borra y decrementa repliesCount del tema", async () => {
+    await deleteForumReply("rep-del", "t-parent");
+    expect(fb.deleteDoc).toHaveBeenCalledTimes(1);
+    expect(fb.updateDoc.mock.calls[0][1].repliesCount).toEqual({ increment: -1 });
+  });
+
+  it("deleteForumReply sin topicId no toca el contador", async () => {
+    await deleteForumReply("rep-del2");
+    expect(fb.updateDoc).not.toHaveBeenCalled();
+  });
+
+  it("deleteForumReplyAsAdmin resuelve el topicId del reply y decrementa repliesCount", async () => {
+    fb.getDoc.mockResolvedValue({
+      exists: true,
+      data: () => ({ topicId: "t-parent-9", content: "x" }),
+    });
+    await deleteForumReplyAsAdmin("rep-admin");
+    expect(fb.deleteDoc).toHaveBeenCalledTimes(1);
+    expect(fb.updateDoc.mock.calls[0][1].repliesCount).toEqual({ increment: -1 });
+    // el updateDoc fue sobre forum_topics/t-parent-9
+    const target = fb.updateDoc.mock.calls[0][0];
+    expect(JSON.stringify(target)).toContain("t-parent-9");
+  });
+
+  it("deleteForumReplyAsAdmin con reply inexistente no hace nada", async () => {
+    fb.getDoc.mockResolvedValue({ exists: false, data: () => ({}) });
+    fb.deleteDoc.mockClear();
+    fb.updateDoc.mockClear();
+    await deleteForumReplyAsAdmin("rep-ghost");
+    expect(fb.deleteDoc).not.toHaveBeenCalled();
+    expect(fb.updateDoc).not.toHaveBeenCalled();
+  });
+});
+
+describe("Forum · reportes de moderación", () => {
+  it("createForumReport exige motivo válido y objetivo (topicId o replyId)", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(
+        createForumReport({
+          topicId: "t-r",
+          reason: "inventado" as never,
+          reporterUid: "u-rep",
+          reporterName: "R",
+        }),
+      ).rejects.toMatchObject({ code: "invalid_category" });
+
+      await expect(
+        createForumReport({
+          reason: "spam",
+          reporterUid: "u-rep2",
+          reporterName: "R",
+        }),
+      ).rejects.toMatchObject({ code: "not_found" });
+    } finally {
+      errSpy.mockRestore();
+    }
+    expect(fb.addDoc).not.toHaveBeenCalled();
+  });
+
+  it("createForumReport persiste status pending, reason y reporterUid", async () => {
+    fb.addDoc.mockResolvedValue({ id: "rep-doc-1" });
+    const id = await createForumReport({
+      replyId: "reply-xyz",
+      reason: "offensive",
+      details: "  Contenido inapropiado  ",
+      reporterUid: "u-reporter",
+      reporterName: "Vecina Ejemplo",
+    });
+    expect(id).toBe("rep-doc-1");
+    const payload = fb.addDoc.mock.calls[0][1];
+    expect(payload).toMatchObject({
+      replyId: "reply-xyz",
+      reason: "offensive",
+      details: "Contenido inapropiado",
+      reporterUid: "u-reporter",
+      reporterName: "Vecina Ejemplo",
+      status: "pending",
+    });
+    expect(payload.createdAt).toEqual({ serverTimestamp: true });
+  });
+
+  it("getAllForumReports mapea documentos y degrada reason desconocido a 'other'", async () => {
+    fb.getDocs.mockResolvedValue(
+      snapOf([
+        {
+          id: "fr1",
+          data: {
+            topicId: "t1",
+            reason: "spam",
+            reporterUid: "u1",
+            reporterName: "Ana",
+            status: "pending",
+            createdAt: "2026-06-01T10:00:00.000Z",
+          },
+        },
+        { id: "fr2", data: { reason: "raro", status: "weird", createdAt: "no-date" } },
+      ]),
+    );
+    const reports = await getAllForumReports();
+    expect(reports).toHaveLength(2);
+    expect(reports[0]).toMatchObject({ id: "fr1", reason: "spam", status: "pending" });
+    expect(reports[1]).toMatchObject({ reason: "other", status: "pending" });
+  });
+
+  it("updateForumReportStatus actualiza solo el estado", async () => {
+    await updateForumReportStatus("fr-9", "processed");
+    expect(fb.updateDoc.mock.calls[0][1]).toEqual({ status: "processed" });
   });
 });
