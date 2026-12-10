@@ -79,6 +79,13 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
   <main class="home-main">
     <!-- HERO SECTION -->
     <section class="hero-wrapper">
+      <!-- Decoración flotante sutil (aria-hidden, puramente visual) -->
+      <div class="hero-decor" aria-hidden="true">
+        <span class="hero-float hero-float-1">🌴</span>
+        <span class="hero-float hero-float-2">🏝️</span>
+        <span class="hero-float hero-float-3">🌊</span>
+        <span class="hero-float hero-float-4">☀️</span>
+      </div>
       <div class="container hero-content">
         <div class="hero-badge badge badge-primary fade-in">
           🌴 {translations["home.badge"] || "Guía Oficial de Mallorca"}
@@ -522,7 +529,7 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
 </BaseLayout>
 
 <script>
-  // Animated counter for stats bar
+  // Animated counter for stats bar (IntersectionObserver: solo al ser visible)
   function animateCounter(el: HTMLElement, target: number, duration = 1200) {
     const start = performance.now();
     const startVal = 0;
@@ -612,6 +619,64 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
     box-shadow:
       0 0 0 3rem var(--hero-glow-accent),
       0 0 0 6rem var(--color-mediterra-bg);
+  }
+
+  /* Decorative floating emojis (purely visual, aria-hidden) */
+  .hero-decor {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .hero-float {
+    position: absolute;
+    font-size: clamp(2rem, 5vw, 3.5rem);
+    line-height: 1;
+    opacity: 0.16;
+    user-select: none;
+    animation: heroFloat 9s ease-in-out infinite;
+    will-change: transform;
+  }
+
+  .hero-float-1 {
+    top: 14%;
+    left: 5%;
+  }
+
+  .hero-float-2 {
+    top: 24%;
+    right: 7%;
+    animation-delay: -2.5s;
+  }
+
+  .hero-float-3 {
+    bottom: 18%;
+    left: 12%;
+    animation-delay: -5s;
+  }
+
+  .hero-float-4 {
+    bottom: 26%;
+    right: 14%;
+    animation-delay: -7s;
+  }
+
+  @keyframes heroFloat {
+    0%,
+    100% {
+      transform: translateY(0) rotate(-5deg);
+    }
+    50% {
+      transform: translateY(-14px) rotate(6deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero-float {
+      animation: none;
+    }
   }
 
   .hero-content {
@@ -1138,6 +1203,15 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
       padding: var(--space-md) 0;
     }
 
+    .hero-float {
+      font-size: 1.6rem;
+      opacity: 0.12;
+    }
+
+    .hero-float-4 {
+      display: none;
+    }
+
     .hero-search-box {
       border-radius: var(--border-radius-lg);
       padding: 0.3rem 0.4rem;
@@ -1251,30 +1325,7 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
 
 <script is:inline>
   document.addEventListener("DOMContentLoaded", function () {
-    // 📊 1. Animar Contadores de Estadísticas
-    const statNums = document.querySelectorAll(".hero-stat-num");
-    statNums.forEach(function (el) {
-      const target = parseInt(el.getAttribute("data-target") || "0", 10);
-      if (!target || target <= 0) return;
-
-      const duration = 1200;
-      const stepTime = 20;
-      const steps = duration / stepTime;
-      const increment = target / steps;
-      let current = 0;
-
-      const timer = setInterval(function () {
-        current += increment;
-        if (current >= target) {
-          el.textContent = target.toLocaleString();
-          clearInterval(timer);
-        } else {
-          el.textContent = Math.floor(current).toLocaleString();
-        }
-      }, stepTime);
-    });
-
-    // 📈 2. Despachar evento 'search' a Google Analytics 4 (Key Event)
+    // 📈 Tracking de búsqueda en Google Analytics 4 (Key Event)
     const searchForm = document.querySelector(".hero-search-box");
     const searchInput = document.querySelector(".hero-search-input");
 
