@@ -4,6 +4,8 @@ import { CATEGORIES } from "../data/categories";
 import { MALLORCA_ZONES } from "../data/zones";
 import { auditBusinessData } from "../lib/verificationEngine";
 import { getLocaleFromUrl, getLangPrefix } from "../i18n";
+import { CURRENT_PLATFORM_VERSION, PLATFORM_LAST_BUILD_TIMESTAMP, getFormattedBuildTimestamp } from "../data/changelog";
+import { PLATFORM_COMMIT_SHA } from "../lib/buildInfo";
 
 interface Props {
   translations: Record<string, string>;
@@ -51,9 +53,26 @@ const withMenuCount = SERVICES.filter((s) => !!s.menuUrl).length;
 const withNewsCount = SERVICES.filter(
   (s) => (s.newsMentions && s.newsMentions.length > 0) || (s.pressMentions && s.pressMentions.length > 0),
 ).length;
+
+// Versión del build servido (GR-16): permite detectar al instante si el admin
+// está viendo el último deploy o una versión cacheada.
+const platformBuildLabel = getFormattedBuildTimestamp(currentLocale);
+const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_SHA}` : "";
 ---
 
 <div class="admin-dashboard-container">
+  <!-- Build Version Bar: detección inmediata de deploy vs caché -->
+  <div class="admin-version-bar" role="status">
+    <span class="version-pill" title={PLATFORM_LAST_BUILD_TIMESTAMP}>
+      🏷️ {translations["admin.platformVersion"] || "Versión"} v{CURRENT_PLATFORM_VERSION}
+    </span>
+    <span class="version-meta">
+      {translations["admin.platformBuild"] || "Build"}
+      {platformBuildLabel}
+      {platformCommitLabel && <code class="version-sha">{platformCommitLabel}</code>}
+    </span>
+  </div>
+
   <!-- Admin Navigation Tabs -->
   <nav class="admin-tabs-nav card card-glass" aria-label="Pestañas de Administración">
     <button type="button" class="admin-tab-btn active" data-tab="moderation">
@@ -799,6 +818,47 @@ const withNewsCount = SERVICES.filter(
     display: flex;
     flex-direction: column;
     gap: var(--space-lg);
+  }
+
+  /* BUILD VERSION BAR (GR-16): versión + fecha + SHA del deploy activo */
+  .admin-version-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-sm);
+    padding: var(--space-xs) var(--space-md);
+    border-radius: var(--border-radius-md);
+    background: var(--color-surface);
+    border: 1px solid var(--color-surface-border);
+    font-size: var(--font-size-xs);
+  }
+
+  .version-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: 0.2rem 0.6rem;
+    border-radius: var(--border-radius-full);
+    background: var(--color-primary-bg);
+    color: var(--color-primary-dark);
+    font-weight: 700;
+  }
+
+  .version-meta {
+    color: var(--color-text-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+
+  .version-sha {
+    font-family: var(--font-mono, monospace);
+    background: var(--color-bg);
+    border: 1px solid var(--color-surface-border);
+    border-radius: var(--border-radius-sm);
+    padding: 0.1rem 0.4rem;
+    font-size: 0.7rem;
   }
 
   /* TABS NAV */

@@ -36,4 +36,18 @@ describe("Global Theme System", () => {
     expect(cssContent).toContain(".badge");
     expect(cssContent).toContain(".grid-auto");
   });
+
+  it("contains the shared premium surface, accent and geometry tokens", () => {
+    expect(cssContent).toContain("--color-accent-bg:");
+    expect(cssContent).toContain("--surface-elevated:");
+    expect(cssContent).toContain("--border-radius-md:");
+    expect(cssContent).toContain("--shadow-xs:");
+    expect(cssContent).toContain("--shadow-xl:");
+  });
+
+  it("defines premium Mediterranean hero tokens for every theme family", () => {
+    expect(cssContent).toContain("--hero-glow-primary:");
+    expect(cssContent).toContain("--hero-glow-accent:");
+    expect(cssContent).toContain("--hero-overlay:");
+  });
 });

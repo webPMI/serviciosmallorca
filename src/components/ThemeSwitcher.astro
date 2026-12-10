@@ -5,6 +5,12 @@ export interface Props {
     "theme.dark": string;
     "theme.toggle": string;
     "theme.selectTheme"?: string;
+    "theme.classic"?: string;
+    "theme.premium"?: string;
+    "theme.greenLight"?: string;
+    "theme.greenDark"?: string;
+    "theme.goldLight"?: string;
+    "theme.goldDark"?: string;
   };
   /** Variant: 'navbar' positions dropdown below, 'footer' positions it above */
   variant?: "navbar" | "footer";
@@ -22,7 +28,9 @@ const { translations, variant = "navbar" } = Astro.props;
     aria-expanded="false"
   >
     <span class="theme-btn-icon" data-theme-switcher="icon">🌿</span>
-    <span class="theme-btn-label" data-theme-switcher="label">Green Light</span>
+    <span class="theme-btn-label" data-theme-switcher="label">
+      {translations["theme.greenLight"] || "Verde claro"}
+    </span>
     <svg
       class="theme-chevron"
       width="12"
@@ -43,28 +51,28 @@ const { translations, variant = "navbar" } = Astro.props;
     aria-label={translations["theme.selectTheme"] || "Seleccionar tema"}
   >
     <div class="theme-dropdown-section">
-      <span class="theme-category">🌱 Classic</span>
+      <span class="theme-category">🌱 {translations["theme.classic"] || "Clásico"}</span>
       <button class="theme-option" data-theme="light" role="option">
         <span class="theme-option-icon">🌿</span>
-        <span class="theme-option-label">Green Light</span>
+        <span class="theme-option-label">{translations["theme.greenLight"] || "Verde claro"}</span>
         <span class="theme-option-check">✓</span>
       </button>
       <button class="theme-option" data-theme="dark" role="option">
         <span class="theme-option-icon">🌙</span>
-        <span class="theme-option-label">Green Dark</span>
+        <span class="theme-option-label">{translations["theme.greenDark"] || "Verde oscuro"}</span>
         <span class="theme-option-check">✓</span>
       </button>
     </div>
     <div class="theme-dropdown-section">
-      <span class="theme-category">👑 Premium</span>
+      <span class="theme-category">👑 {translations["theme.premium"] || "Premium"}</span>
       <button class="theme-option" data-theme="golden" role="option">
         <span class="theme-option-icon">☀️</span>
-        <span class="theme-option-label">Gold Light</span>
+        <span class="theme-option-label">{translations["theme.goldLight"] || "Dorado claro"}</span>
         <span class="theme-option-check">✓</span>
       </button>
       <button class="theme-option" data-theme="golden-dark" role="option">
         <span class="theme-option-icon">✨</span>
-        <span class="theme-option-label">Gold Dark</span>
+        <span class="theme-option-label">{translations["theme.goldDark"] || "Dorado oscuro"}</span>
         <span class="theme-option-check">✓</span>
       </button>
     </div>
@@ -74,11 +82,11 @@ const { translations, variant = "navbar" } = Astro.props;
 <script>
   const THEME_KEY = "webapp-theme";
 
-  const themeMeta: Record<string, { icon: string; label: string }> = {
-    light: { icon: "🌿", label: "Green Light" },
-    dark: { icon: "🌙", label: "Green Dark" },
-    golden: { icon: "☀️", label: "Gold Light" },
-    "golden-dark": { icon: "✨", label: "Gold Dark" },
+  const themeMeta: Record<string, { icon: string }> = {
+    light: { icon: "🌿" },
+    dark: { icon: "🌙" },
+    golden: { icon: "☀️" },
+    "golden-dark": { icon: "✨" },
   };
 
   const VALID_THEMES = Object.keys(themeMeta);
@@ -101,7 +109,6 @@ const { translations, variant = "navbar" } = Astro.props;
       const iconEl = wrapper.querySelector('[data-theme-switcher="icon"]');
       const labelEl = wrapper.querySelector('[data-theme-switcher="label"]');
       if (iconEl) iconEl.textContent = meta.icon;
-      if (labelEl) labelEl.textContent = meta.label;
 
       // Actualizar aria-selected en las opciones de esta instancia
       wrapper.querySelectorAll(".theme-option").forEach((opt) => {
@@ -109,6 +116,10 @@ const { translations, variant = "navbar" } = Astro.props;
         const isSelected = el.dataset.theme === current;
         el.setAttribute("aria-selected", String(isSelected));
         el.classList.toggle("is-selected", isSelected);
+        if (isSelected && labelEl) {
+          const optionLabel = el.querySelector(".theme-option-label");
+          if (optionLabel?.textContent) labelEl.textContent = optionLabel.textContent.trim();
+        }
       });
     });
   }

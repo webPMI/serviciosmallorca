@@ -9,6 +9,14 @@
   --color-primary-dark: #1b4332;
   --color-accent: #ffb703;
   --color-accent-hover: #fb8500;
+  --color-accent-bg: rgba(255, 183, 3, 0.16);
+  --color-accent-border: rgba(255, 183, 3, 0.35);
+  --color-mediterra: #167d9a;
+  --color-mediterra-bg: rgba(22, 125, 154, 0.12);
+  --hero-glow-primary: rgba(45, 106, 79, 0.16);
+  --hero-glow-accent: rgba(255, 183, 3, 0.12);
+  --hero-overlay: rgba(248, 250, 249, 0.82);
+  --surface-elevated: #ffffff;
 
   /* Superficies & Fondos */
   --color-bg: #f8faf9;
@@ -91,14 +99,17 @@
   /* Geometría & Sombras */
   --max-width: 1200px;
   --border-radius-sm: 8px;
+  --border-radius-md: 12px;
   --border-radius: 14px;
   --border-radius-lg: 20px;
   --border-radius-full: 9999px;
 
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
   --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.04);
   --shadow: 0 4px 16px rgba(45, 106, 79, 0.08);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.08);
   --shadow-lg: 0 16px 36px rgba(0, 0, 0, 0.12);
+  --shadow-xl: 0 24px 48px rgba(0, 0, 0, 0.16);
   --shadow-glow: 0 0 20px rgba(64, 145, 108, 0.3);
 
   /* Transiciones */
@@ -125,6 +136,14 @@
   --color-primary-dark: #4f3802;
   --color-accent: #b8860b;
   --color-accent-hover: #996515;
+  --color-accent-bg: rgba(184, 134, 11, 0.14);
+  --color-accent-border: rgba(184, 134, 11, 0.38);
+  --color-mediterra: #397d87;
+  --color-mediterra-bg: rgba(57, 125, 135, 0.12);
+  --hero-glow-primary: rgba(184, 134, 11, 0.16);
+  --hero-glow-accent: rgba(57, 125, 135, 0.12);
+  --hero-overlay: rgba(251, 247, 239, 0.88);
+  --surface-elevated: #fffdf8;
 
   /* Superficies & Fondos */
   --color-bg: #fbf7ef;
@@ -209,6 +228,14 @@
   --color-primary-dark: #9e740d;
   --color-accent: #ffd700;
   --color-accent-hover: #ffe44d;
+  --color-accent-bg: rgba(255, 215, 0, 0.14);
+  --color-accent-border: rgba(255, 215, 0, 0.38);
+  --color-mediterra: #79c1cf;
+  --color-mediterra-bg: rgba(121, 193, 207, 0.14);
+  --hero-glow-primary: rgba(255, 215, 0, 0.14);
+  --hero-glow-accent: rgba(121, 193, 207, 0.12);
+  --hero-overlay: rgba(18, 11, 2, 0.84);
+  --surface-elevated: #291a08;
 
   /* Superficies & Fondos */
   --color-bg: #120b02;
@@ -271,6 +298,12 @@
   --color-primary-dark: #2d6a4f;
   --color-accent: #ffb703;
   --color-accent-hover: #ffc300;
+  --color-accent-bg: rgba(255, 183, 3, 0.16);
+  --color-accent-border: rgba(255, 183, 3, 0.35);
+  --hero-glow-primary: rgba(82, 183, 136, 0.14);
+  --hero-glow-accent: rgba(255, 183, 3, 0.12);
+  --hero-overlay: rgba(15, 23, 42, 0.86);
+  --surface-elevated: #25344a;
 
   --color-bg: #0f172a;
   --color-surface: #1e293b;
@@ -450,11 +483,11 @@ object {
 
 /* Tarjetas (Cards) */
 .card {
-  background-color: var(--color-surface);
+  background-color: var(--surface-elevated);
   border: 1px solid var(--color-surface-border);
-  border-radius: var(--border-radius);
+  border-radius: var(--border-radius-lg);
   padding: var(--space-lg);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-sm);
   transition:
     transform var(--transition-smooth),
     box-shadow var(--transition-smooth),
@@ -462,7 +495,7 @@ object {
 }
 
 .card:hover {
-  transform: translateY(-4px);
+  transform: translateY(-3px);
   box-shadow: var(--shadow-md);
   border-color: var(--color-primary-light);
 }
@@ -571,12 +604,14 @@ object {
 }
 
 .badge-primary {
-  background-color: rgba(64, 145, 108, 0.15);
-  color: var(--color-primary-light);
+  background-color: var(--color-primary-bg);
+  color: var(--color-primary);
+  border: 1px solid var(--color-primary-border);
 }
 
 .badge-accent {
-  background-color: rgba(255, 183, 3, 0.2);
+  background-color: var(--color-accent-bg);
+  border: 1px solid var(--color-accent-border);
   color: var(--color-accent);
 }
 
@@ -682,6 +717,7 @@ object {
   backdrop-filter: var(--glass-backdrop);
   -webkit-backdrop-filter: var(--glass-backdrop);
   border-bottom: 1px solid var(--color-surface-border);
+  box-shadow: 0 1px 0 var(--hero-overlay);
   /* GPU-accelerated: promote to own compositor layer */
   will-change: transform, opacity;
   transition:
@@ -1387,7 +1423,6 @@ object {
     scroll-snap-align: start;
   }
 }
-
 
 /* ═══════════════════════════════════════════════════════════════════════════
    PAGINACIÓN DEL DIRECTORIO /servicios (SSR, 48 fichas por página)

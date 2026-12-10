@@ -35,6 +35,12 @@
   "theme.dark": "Dark mode",
   "theme.toggle": "Toggle theme",
   "theme.selectTheme": "Select theme",
+  "theme.classic": "Classic",
+  "theme.premium": "Premium",
+  "theme.greenLight": "Green light",
+  "theme.greenDark": "Green dark",
+  "theme.goldLight": "Gold light",
+  "theme.goldDark": "Gold dark",
   "footer.tagline": "The premier guide and directory for verified services and luxury contractors in Mallorca.",
   "footer.rights": "All rights reserved.",
   "footer.legal": "Legal",
@@ -81,5 +87,7 @@
   "admin.payments.filter": "Filter transactions",
   "admin.payments.all": "All",
   "admin.payments.refresh": "Refresh",
-  "admin.payments.export": "Export CSV"
+  "admin.payments.export": "Export CSV",
+  "admin.platformVersion": "Version",
+  "admin.platformBuild": "Build"
 }

@@ -55,9 +55,9 @@ export interface ReleaseLog {
   entries: ChangelogEntry[];
 }
 
-export const CURRENT_PLATFORM_VERSION = "1.0.15";
+export const CURRENT_PLATFORM_VERSION = "1.0.16";
 export const PLATFORM_RELEASE_DATE = "2026-12-10";
-export const PLATFORM_LAST_BUILD_TIMESTAMP = "2026-12-10T14:10:00+01:00";
+export const PLATFORM_LAST_BUILD_TIMESTAMP = "2026-12-10T15:13:56+01:00";
 
 /**
  * Devuelve la fecha y hora formateada de la última actualización según el idioma.
@@ -84,6 +84,108 @@ export function getFormattedBuildTimestamp(locale: "es" | "en" | "ca" | "de" = "
 }
 
 export const CHANGELOG_RELEASES: ReleaseLog[] = [
+  {
+    version: "1.0.16",
+    versionLabel: {
+      es: "v1.0.16 · Diseño premium mediterráneo",
+      en: "v1.0.16 · Premium Mediterranean design",
+      ca: "v1.0.16 · Disseny mediterrani premium",
+      de: "v1.0.16 · Mediterranes Premium-Design",
+    },
+    type: "MINOR",
+    date: "2026-12-10",
+    summary: {
+      es: "Modernización transversal del sistema visual: tokens semánticos premium, superficies elevadas, hero mediterráneo adaptable y selector de temas localizado.",
+      en: "Cross-platform visual refresh: premium semantic tokens, elevated surfaces, an adaptive Mediterranean hero and localized theme selector.",
+      ca: "Renovació transversal del sistema visual: tokens semàntics premium, superfícies elevades, hero mediterrani adaptable i selector de temes localitzat.",
+      de: "Umfassende visuelle Modernisierung: Premium-Semantik-Tokens, erhöhte Oberflächen, adaptiver mediterraner Hero-Bereich und lokalisierter Designwähler.",
+    },
+    highlights: {
+      es: ["Temas coherentes", "Tarjetas premium", "Hero responsive"],
+      en: ["Coherent themes", "Premium cards", "Responsive hero"],
+      ca: ["Temes coherents", "Targetes premium", "Hero responsiu"],
+      de: ["Kohärente Themes", "Premium-Karten", "Responsiver Hero"],
+    },
+    entries: [
+      {
+        category: "FEATURE",
+        title: {
+          es: "Sistema visual mediterráneo renovado",
+          en: "Renewed Mediterranean visual system",
+          ca: "Sistema visual mediterrani renovat",
+          de: "Erweitertes mediterranes Visuelles System",
+        },
+        description: {
+          es: "Se unifican superficies, acentos, radios y sombras en variables CSS, con mejoras de contraste y adaptación responsive.",
+          en: "Surfaces, accents, radii and shadows are unified into CSS variables with improved contrast and responsive adaptation.",
+          ca: "Superfícies, accents, radis i ombres s'unifiquen en variables CSS amb millor contrast i adaptació responsiva.",
+          de: "Oberflächen, Akzente, Radien und Schatten werden als CSS-Variablen mit verbessertem Kontrast und responsiver Anpassung vereinheitlicht.",
+        },
+      },
+    ],
+  },
+  {
+    version: "1.0.16",
+    versionLabel: {
+      es: "v1.0.16 · Fix deploy Cloudflare: dependencias multiplataforma saneadas y guardia anti-EBADPLATFORM",
+      en: "v1.0.16 · Cloudflare deploy fix: sanitized multiplatform dependencies & EBADPLATFORM guard",
+      ca: "v1.0.16 · Correcció del desplegament: dependències multiplataforma sanejades i guardia anti-EBADPLATFORM",
+      de: "v1.0.16 · Cloudflare-Deploy-Fix: Bereinigte Multiplattform-Dependencies & EBADPLATFORM-Guard",
+    },
+    type: "PATCH",
+    date: "2026-12-10",
+    summary: {
+      es: "Se elimina @astrojs/compiler-binding-wasm32-wasi de devDependencies (rompía npm clean-install en Cloudflare Pages con EBADPLATFORM al exigir cpu wasm32 en runner x64). El binding sigue llegando como optionalDependency transitiva de astro. Se actualizan dependencias menores (astro 7.5, cloudflare adapter 14.4, eslint 10.16, prettier 3.10) y se añade tests/unit/dependencyHygiene.test.ts como guardia permanente contra paquetes de plataforma en dependencies/devDependencies.",
+      en: "Removed @astrojs/compiler-binding-wasm32-wasi from devDependencies (broke npm clean-install on Cloudflare Pages with EBADPLATFORM on x64 runners). The binding still ships as astro's transitive optionalDependency. Minor dependency updates applied (astro 7.5, cloudflare adapter 14.4, eslint 10.16, prettier 3.10) plus tests/unit/dependencyHygiene.test.ts as a permanent guard against platform packages in dependencies/devDependencies.",
+      ca: "S'elimina el binding wasm32-wasi de devDependencies (rompia el npm clean-install de Cloudflare Pages). S'actualitzen dependències menors i safegeix un test de higiene com a guardia permanent.",
+      de: "Entfernt @astrojs/compiler-binding-wasm32-wasi aus devDependencies (brach npm clean-install auf Cloudflare Pages). Kleinere Dependency-Updates und ein Hygiene-Test als permanente Guard gegen Plattform-Pakete.",
+    },
+    highlights: {
+      es: [
+        "Fix EBADPLATFORM en Cloudflare Pages: sin bindings wasm32 como dependencias directas.",
+        "Guardia tests/unit/dependencyHygiene.test.ts que falla en CI ante regresiones.",
+        "Dependencias menores actualizadas dentro de rangos semver.",
+      ],
+      en: [
+        "EBADPLATFORM fix on Cloudflare Pages: no wasm32 bindings as direct dependencies.",
+        "tests/unit/dependencyHygiene.test.ts guard that fails CI on regressions.",
+        "Minor dependencies updated within semver ranges.",
+      ],
+      ca: [
+        "Correcció EBADPLATFORM a Cloudflare Pages.",
+        "Test de higiene que falla a CI si reapareix el patró.",
+        "Dependències menors actualitzades.",
+      ],
+      de: [
+        "EBADPLATFORM-Fix auf Cloudflare Pages.",
+        "Hygiene-Test als CI-Guard gegen Regressionen.",
+        "Kleinere Dependency-Updates innerhalb der Semver-Bereiche.",
+      ],
+    },
+    entries: [
+      {
+        category: "FIX",
+        title: {
+          es: "Dependencias multiplataforma saneadas (fix deploy Cloudflare Pages)",
+          en: "Multiplatform dependencies sanitized (Cloudflare Pages deploy fix)",
+          ca: "Dependències multiplataforma sanejades (correcció del desplegament)",
+          de: "Multiplattform-Dependencies bereinigt (Cloudflare-Pages-Deploy-Fix)",
+        },
+        description: {
+          es: "npm clean-install fallaba con EBADPLATFORM porque @astrojs/compiler-binding-wasm32-wasi estaba en devDependencies y exige cpu wasm32. Eliminada la dependencia directa (sigue llegando como transitiva opcional de astro) y blindado con test de higiene + documentación en DEVELOPMENT.md.",
+          en: "npm clean-install failed with EBADPLATFORM because @astrojs/compiler-binding-wasm32-wasi was a devDependency requiring cpu wasm32. Removed the direct dependency (still ships as astro's transitive optional dependency) and guarded with a hygiene test + DEVELOPMENT.md docs.",
+          ca: "S'ha eliminat la dependència directa del binding wasm32 (ja arriba com a transitiva d'astro) i s'ha blindat amb un test de higiene i documentació.",
+          de: "npm clean-install scheiterte an EBADPLATFORM, weil das wasm32-Binding eine direkte devDependency war. Direkte Abhängigkeit entfernt (bleibt als transitive optionale Dependency von astro) und mit Hygiene-Test + Doku abgesichert.",
+        },
+        badgeText: {
+          es: "🔧 Deploy",
+          en: "🔧 Deploy",
+          ca: "🔧 Desplegament",
+          de: "🔧 Deploy",
+        },
+      },
+    ],
+  },
   {
     version: "1.0.15",
     versionLabel: {

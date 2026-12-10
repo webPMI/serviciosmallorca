@@ -35,6 +35,12 @@
   "theme.dark": "Dunkler Modus",
   "theme.toggle": "Design wechseln",
   "theme.selectTheme": "Design auswählen",
+  "theme.classic": "Klassisch",
+  "theme.premium": "Premium",
+  "theme.greenLight": "Grün hell",
+  "theme.greenDark": "Grün dunkel",
+  "theme.goldLight": "Gold hell",
+  "theme.goldDark": "Gold dunkel",
   "footer.tagline": "Das führende Portal für erstklassige Fachleute und Dienstleistungen auf Mallorca.",
   "footer.rights": "Alle Rechte vorbehalten.",
   "footer.legal": "Rechtliches",
@@ -81,5 +87,7 @@
   "admin.payments.filter": "Transaktionen filtern",
   "admin.payments.all": "Alle",
   "admin.payments.refresh": "Aktualisieren",
-  "admin.payments.export": "CSV exportieren"
+  "admin.payments.export": "CSV exportieren",
+  "admin.platformVersion": "Version",
+  "admin.platformBuild": "Build"
 }

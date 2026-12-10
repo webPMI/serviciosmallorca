@@ -35,6 +35,12 @@
   "theme.dark": "Mode fosc",
   "theme.toggle": "Canviar tema",
   "theme.selectTheme": "Seleccionar tema",
+  "theme.classic": "Clàssic",
+  "theme.premium": "Premium",
+  "theme.greenLight": "Verd clar",
+  "theme.greenDark": "Verd fosc",
+  "theme.goldLight": "Daurat clar",
+  "theme.goldDark": "Daurat fosc",
   "footer.tagline": "El portal de referència per trobar els millors professionals i serveis a Mallorca.",
   "footer.rights": "Tots els drets reservats.",
   "footer.legal": "Legals",
@@ -81,5 +87,7 @@
   "admin.payments.filter": "Filtrar operacions",
   "admin.payments.all": "Totes",
   "admin.payments.refresh": "Actualitzar",
-  "admin.payments.export": "Exportar CSV"
+  "admin.payments.export": "Exportar CSV",
+  "admin.platformVersion": "Versió",
+  "admin.platformBuild": "Compilació"
 }

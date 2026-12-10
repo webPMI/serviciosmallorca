@@ -15,6 +15,17 @@ El proyecto prioriza por defecto la paleta **Mediterránea Dorada (Golden)** y s
 | **Green Light**  | `:root` / `[data-theme="green"]`              | Verde pino `#2d6a4f` sobre `#f8faf9`          | Alternativo natural   |
 | **Green Dark**   | `[data-theme="dark"]`                         | Verde esmeralda `#40916c` sobre `#0f172a`     | Alternativo oscuro    |
 
+### Tokens premium compartidos
+
+Además de los colores principales, los componentes usan tokens semánticos centralizados:
+
+- `--surface-elevated` y `--glass-*`: superficies y profundidad de tarjetas.
+- `--color-accent-bg` / `--color-accent-border`: estados dorados coherentes.
+- `--hero-glow-primary`, `--hero-glow-accent` y `--hero-overlay`: hero mediterráneo adaptable a cada tema.
+- `--border-radius-md`, `--border-radius-lg`, `--shadow-xs`, `--shadow-xl`: geometría y elevación reutilizable.
+
+Los temas claro/oscuro deben proporcionar los mismos roles semánticos. No se permiten colores literales nuevos en componentes ni estilos en línea.
+
 ### Script Anti-FOUC en `BaseLayout.astro`
 
 El tema se inicializa en el `<head>` antes del renderizado HTML para evitar parpadeos:

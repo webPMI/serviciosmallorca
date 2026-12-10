@@ -59,7 +59,7 @@ const homeShowcaseServices = pinServiceFirst(featuredServices).slice(0, 8);
 
 const { totalServices, totalReviews, categoryCountMap } = getCatalogStats();
 const sortedHomeCategories = [...activeCategories].sort(
-  (a, b) => (categoryCountMap[b.id] || 0) - (categoryCountMap[a.id] || 0)
+  (a, b) => (categoryCountMap[b.id] || 0) - (categoryCountMap[a.id] || 0),
 );
 const totalCategories = activeCategories.length;
 const LANGUAGES = 4;
@@ -272,47 +272,45 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
           </div>
 
           <div class="categories-compact-grid" id="home-categories-grid">
-            {
-              sortedHomeCategories.map((cat, idx) => {
-                const count = categoryCountMap[cat.id] || 0;
-                const isOverflow = idx >= 12;
-                return (
-                  <a
-                    href={`${prefix}servicios?categoria=${cat.id}`}
-                    class:list={["cat-pill-card", "hover-lift", { "cat-pill-overflow is-collapsed": isOverflow }]}
-                  >
-                    <div class="cat-pill-icon">{cat.icon}</div>
-                    <div class="cat-pill-text">
-                      <span class="cat-pill-name">{cat.name[locale]}</span>
-                      <span class="cat-pill-count">
-                        {count} {count === 1 ? "sitio" : "sitios"}
-                      </span>
-                    </div>
-                  </a>
-                );
-              })
-            }
+            {sortedHomeCategories.map((cat, idx) => {
+              const count = categoryCountMap[cat.id] || 0;
+              const isOverflow = idx >= 12;
+              return (
+                <a
+                  href={`${prefix}servicios?categoria=${cat.id}`}
+                  class:list={["cat-pill-card", "hover-lift", { "cat-pill-overflow is-collapsed": isOverflow }]}
+                >
+                  <div class="cat-pill-icon">{cat.icon}</div>
+                  <div class="cat-pill-text">
+                    <span class="cat-pill-name">{cat.name[locale]}</span>
+                    <span class="cat-pill-count">
+                      {count} {count === 1 ? "sitio" : "sitios"}
+                    </span>
+                  </div>
+                </a>
+              );
+            })}
           </div>
 
-          {
-            sortedHomeCategories.length > 12 && (
-              <div class="categories-toggle-wrapper">
-                <button
-                  type="button"
-                  id="toggle-home-cats-btn"
-                  class="toggle-home-cats-btn"
-                  aria-expanded="false"
-                  data-text-expand={translations["services.pills.viewAll"] || "Ver todas"}
-                  data-text-collapse={translations["services.pills.viewLess"] || "Ver menos"}
-                >
-                  <span class="toggle-home-text">
-                    {translations["services.pills.viewAll"] || "Ver todas las categorías"} ({sortedHomeCategories.length})
-                  </span>
-                  <span class="toggle-home-icon" aria-hidden="true">▾</span>
-                </button>
-              </div>
-            )
-          }
+          {sortedHomeCategories.length > 12 && (
+            <div class="categories-toggle-wrapper">
+              <button
+                type="button"
+                id="toggle-home-cats-btn"
+                class="toggle-home-cats-btn"
+                aria-expanded="false"
+                data-text-expand={translations["services.pills.viewAll"] || "Ver todas"}
+                data-text-collapse={translations["services.pills.viewLess"] || "Ver menos"}
+              >
+                <span class="toggle-home-text">
+                  {translations["services.pills.viewAll"] || "Ver todas las categorías"} ({sortedHomeCategories.length})
+                </span>
+                <span class="toggle-home-icon" aria-hidden="true">
+                  ▾
+                </span>
+              </button>
+            </div>
+          )}
           <AdSenseSlot format="horizontal" slotId="home-mid-banner" />
         </section>
       )
@@ -590,11 +588,30 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
 
   /* HERO STYLES */
   .hero-wrapper {
-    padding: var(--space-xl) 0 var(--space-lg);
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: clamp(3rem, 7vw, 5.5rem) 0 clamp(2.25rem, 5vw, 4rem);
     background:
-      radial-gradient(ellipse at 50% -20%, rgba(30, 144, 255, 0.15) 0%, transparent 70%),
-      radial-gradient(ellipse at 80% 30%, rgba(16, 185, 129, 0.08) 0%, transparent 60%);
+      radial-gradient(ellipse at 50% -20%, var(--hero-glow-primary) 0%, transparent 68%),
+      radial-gradient(ellipse at 88% 38%, var(--hero-glow-accent) 0%, transparent 58%),
+      linear-gradient(180deg, var(--hero-overlay), transparent 82%);
     border-bottom: 1px solid var(--color-surface-border);
+  }
+
+  .hero-wrapper::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    width: min(42vw, 36rem);
+    aspect-ratio: 1;
+    right: -18%;
+    bottom: -68%;
+    border-radius: 50%;
+    border: 1px solid var(--color-accent-border);
+    box-shadow:
+      0 0 0 3rem var(--hero-glow-accent),
+      0 0 0 6rem var(--color-mediterra-bg);
   }
 
   .hero-content {
@@ -615,11 +632,13 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
   }
 
   .hero-title {
-    font-size: clamp(2rem, 5vw, var(--font-size-4xl));
-    font-weight: 800;
-    line-height: 1.15;
-    letter-spacing: -0.02em;
+    max-width: 780px;
+    font-size: clamp(2.35rem, 6vw, 4.25rem);
+    font-weight: 850;
+    line-height: 1.08;
+    letter-spacing: -0.04em;
     color: var(--color-text);
+    text-wrap: balance;
   }
 
   .hero-subtitle {
@@ -637,10 +656,10 @@ const homepageJsonLd = generateHomepageJsonLd(locale, canonicalUrl);
     width: 100%;
     max-width: 620px;
     background: var(--color-surface);
-    border: 2px solid var(--color-primary-border);
-    border-radius: var(--border-radius-full);
-    padding: 0.35rem 0.5rem;
-    box-shadow: var(--shadow-md);
+    border: 1px solid var(--color-primary-border);
+    border-radius: var(--border-radius-lg);
+    padding: 0.45rem;
+    box-shadow: var(--shadow-lg);
     transition: all var(--transition-fast);
   }
 
