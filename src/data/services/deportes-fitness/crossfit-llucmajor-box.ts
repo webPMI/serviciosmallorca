@@ -6,11 +6,11 @@ export const CROSSFIT_LLUCMAJOR_BOX: ServiceItem = {
   name: "CrossFit Llucmajor (Official Affiliate)",
   category: "deportes-fitness",
   sectorId: "deportes-aire-libre",
-  subcategories: ["crossfit","fitness_gym"],
+  subcategories: ["crossfit", "fitness_gym"],
   zone: "santanyi-migjorn",
   address: "Carrer Catalunya, 8, 07620 Llucmajor, Illes Balears",
   addressAccuracy: "verified_manual",
-  coordinates: {"lat":39.4892,"lng":2.8914},
+  coordinates: { lat: 39.4892, lng: 2.8914 },
   coordinatesAccuracy: "verified_manual",
   rating: 4.9,
   ratingSource: "verified_manual",
@@ -27,19 +27,19 @@ export const CROSSFIT_LLUCMAJOR_BOX: ServiceItem = {
   email: "crossfitllucmajor@gmail.com",
   website: "https://www.instagram.com/crossfitllucmajor",
   schedule: "Lunes a Viernes: 07:00 - 21:30 | Sábado: 08:30 - 14:00",
-  image: "/images/sports/crossfit-llucmajor.jpg",
-  gallery: ["/images/sports/crossfit-llucmajor.jpg", "/images/categories/deportes.jpg"],
+  image: "/images/sports/crossfit-llucmajor-box.jpg",
+  gallery: ["/images/sports/crossfit-llucmajor-box.jpg", "/images/categories/deportes.jpg"],
   shortDescription: {
-      "es": "Box oficial afiliado a CrossFit en Llucmajor con WODs diarios, halterofilia y primera clase de prueba.",
-      "en": "Official CrossFit affiliate in Llucmajor with daily WODs, weightlifting, and trial session.",
-      "ca": "Box oficial afiliat a CrossFit a Llucmajor amb WODs diaris, halterofília i classe de prova.",
-      "de": "Offizielle CrossFit-Box in Llucmajor mit täglichen WODs, Gewichtheben und Probetraining."
+    es: "Box oficial afiliado a CrossFit en Llucmajor con WODs diarios, halterofilia y primera clase de prueba.",
+    en: "Official CrossFit affiliate in Llucmajor with daily WODs, weightlifting, and trial session.",
+    ca: "Box oficial afiliat a CrossFit a Llucmajor amb WODs diaris, halterofília i classe de prova.",
+    de: "Offizielle CrossFit-Box in Llucmajor mit täglichen WODs, Gewichtheben und Probetraining.",
   },
   fullDescription: {
-      "es": "CrossFit Llucmajor es el único box afiliado oficial en el municipio de Llucmajor. Cuenta con jaula de dominadas, barras olímpicas, kettlebells, remos Concept2 y programación adaptada a todos los niveles, desde iniciación hasta atletas avanzados.",
-      "en": "CrossFit Llucmajor is the official CrossFit affiliate in Llucmajor municipality. Equipped with pull-up rigs, Olympic barbells, Concept2 rowers, and scalable WODs for all fitness levels.",
-      "ca": "CrossFit Llucmajor és el box afiliat oficial a Llucmajor amb rems Concept2, barres olímpiques i programació per a tothom.",
-      "de": "CrossFit Llucmajor bietet offizielles CrossFit-Training mit Concept2-Rudergeräten und Langhanteln in Llucmajor."
+    es: "CrossFit Llucmajor es el único box afiliado oficial en el municipio de Llucmajor. Cuenta con jaula de dominadas, barras olímpicas, kettlebells, remos Concept2 y programación adaptada a todos los niveles, desde iniciación hasta atletas avanzados.",
+    en: "CrossFit Llucmajor is the official CrossFit affiliate in Llucmajor municipality. Equipped with pull-up rigs, Olympic barbells, Concept2 rowers, and scalable WODs for all fitness levels.",
+    ca: "CrossFit Llucmajor és el box afiliat oficial a Llucmajor amb rems Concept2, barres olímpiques i programació per a tothom.",
+    de: "CrossFit Llucmajor bietet offizielles CrossFit-Training mit Concept2-Rudergeräten und Langhanteln in Llucmajor.",
   },
   highlights: {
     es: [

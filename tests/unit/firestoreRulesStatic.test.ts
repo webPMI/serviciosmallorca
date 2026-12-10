@@ -165,4 +165,12 @@ describe("🛡️ Firestore Security Rules — invariantes críticas (GR-13)", (
     expect(block?.[0]).toMatch(/!exists\(\/databases\/\$\(database\)\/documents\/service_claims\/\$\(claimId\)\)/);
     expect(block?.[0]).toContain("request.resource.data.applicantUid == request.auth.uid");
   });
+
+  it("service_claims: exige un CIF/NIF y evidencia HTTPS antes de aceptar solicitudes (INV-01 · GR-11)", () => {
+    const block = RULES.match(/match \/service_claims\/\{claimId\}\s*\{[\s\S]*?\n    \}/);
+    expect(block?.[0]).toContain("'businessTaxId'");
+    expect(block?.[0]).toContain("'documentUrl'");
+    expect(block?.[0]).toContain("request.resource.data.documentUrl.matches('https://.*')");
+    expect(block?.[0]).toContain("request.resource.data.verificationMethod in");
+  });
 });

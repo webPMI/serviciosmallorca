@@ -44,7 +44,15 @@ const { translations } = Astro.props;
         {translations["dashboard.claimsAuditTitle"] || "🛡️ Auditoría & Verificación de Reclamaciones de Titularidad"}
       </h3>
     </div>
-    <div id="manager-claims-list" class="claims-audit-list">
+    <div
+      id="manager-claims-list"
+      class="claims-audit-list"
+      data-error={translations["dashboard.claimsLoadError"] || "No se pudieron cargar las solicitudes de titularidad."}
+      data-empty={translations["dashboard.emptyClaimsAudit"] ||
+        "No hay solicitudes de reclamación pendientes de verificación."}
+      data-evidence-link={translations["dashboard.openClaimEvidence"] || "Abrir documento ↗"}
+      data-evidence-missing={translations["dashboard.missingClaimEvidence"] || "No aportado"}
+    >
       <p class="text-muted empty-state">
         {translations["dashboard.loadingClaimsAudit"] || "Cargando solicitudes de reclamación..."}
       </p>
@@ -371,7 +379,7 @@ https://ejemplo.com/foto2.jpg"></textarea>
 <script>
   import { db } from "../lib/firebase";
   import { authStore } from "../lib/authStore";
-  import { getUserClaims, getAllClaims, updateClaimStatus } from "../lib/serviceActions";
+  import { getAllClaims, updateClaimStatus, type ServiceClaim } from "../lib/serviceActions";
   import {
     getServiceOverride,
     saveServiceOverride,
@@ -389,6 +397,20 @@ https://ejemplo.com/foto2.jpg"></textarea>
   } from "../lib/ownershipValidation";
   import { SERVICES } from "../data/services";
   import type { ServiceStatus } from "../data/services/types";
+
+  function escapeHtml(value: unknown): string {
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function safeEvidenceHref(value: unknown): string {
+    if (typeof value !== "string" || !validateHttpsUrl(value).valid) return "#";
+    return escapeHtml(value);
+  }
 
   const listContainer = document.getElementById("manager-services-list");
   const claimsContainer = document.getElementById("manager-claims-list");
@@ -480,37 +502,54 @@ https://ejemplo.com/foto2.jpg"></textarea>
   authStore.subscribe(async ({ user, role }) => {
     if (!user) return;
 
-    // Load and render all claims for audit
-    const allClaims = await (role === "admin" ? getAllClaims(db) : getUserClaims(db, user.uid));
-    if (claimsContainer) {
+    // Load and render claims; never present a failed Firestore read as an empty queue.
+    let allClaims: ServiceClaim[] = [];
+    let claimsLoaded = true;
+    try {
+      allClaims = await (role === "admin" ? getAllClaims(db) : getUserClaims(db, user.uid));
+    } catch {
+      claimsLoaded = false;
+      if (claimsContainer) {
+        claimsContainer.textContent =
+          claimsContainer.dataset.error || "No se pudieron cargar las solicitudes de titularidad.";
+      }
+    }
+
+    if (claimsContainer && claimsLoaded) {
       if (allClaims.length === 0) {
-        claimsContainer.innerHTML =
-          '<p class="text-muted empty-state">No hay solicitudes de reclamación pendientes de verificación.</p>';
+        claimsContainer.textContent =
+          claimsContainer.dataset.empty || "No hay solicitudes de reclamación pendientes de verificación.";
       } else {
         claimsContainer.innerHTML = allClaims
-          .map(
-            (c) => `
-          <div class="managed-service-card" style="border-left: 4px solid ${c.status === "approved" ? "#10b981" : c.status === "pending" ? "#f59e0b" : "#ef4444"};">
+          .map((c) => {
+            const evidenceHref = safeEvidenceHref(c.documentUrl);
+            const evidenceLink =
+              evidenceHref !== "#"
+                ? `<a href="${evidenceHref}" target="_blank" rel="noopener noreferrer">${escapeHtml(claimsContainer.dataset.evidenceLink || "Abrir documento ↗")}</a>`
+                : escapeHtml(claimsContainer.dataset.evidenceMissing || "No aportado");
+            return `
+          <div class="managed-service-card" style="border-left: 4px solid ${c.status === "approved" ? "var(--color-success)" : c.status === "pending" ? "var(--color-warning)" : "var(--color-danger)"};">
             <div class="service-info-col">
-              <h4>🏢 ${c.serviceName}</h4>
+              <h4>🏢 ${escapeHtml(c.serviceName)}</h4>
               <div class="service-meta-row">
-                <span>👤 Solicitante: <strong>${c.applicantName}</strong></span>
-                <span>📧 ${c.applicantEmail}</span>
-                <span>📞 ${c.applicantPhone}</span>
-                <span>📄 CIF/NIF: <code>${c.verificationProof || "No aportado"}</code></span>
+                <span>👤 Solicitante: <strong>${escapeHtml(c.applicantName)}</strong></span>
+                <span>📧 ${escapeHtml(c.applicantEmail)}</span>
+                <span>📞 ${escapeHtml(c.applicantPhone)}</span>
+                <span>📄 CIF/NIF: <code>${escapeHtml(c.businessTaxId || c.verificationProof || "No aportado")}</code></span>
+                <span>📎 Documento: ${evidenceLink}</span>
               </div>
             </div>
             <div class="actions-col">
               <span class="badge ${c.status === "approved" ? "badge-primary" : c.status === "pending" ? "badge-accent" : "badge-secondary"}">
-                ${c.status.toUpperCase()}
+                ${escapeHtml(c.status.toUpperCase())}
               </span>
               ${
                 role === "admin" && c.status === "pending"
                   ? `
-                <button type="button" class="btn btn-primary btn-sm btn-approve-claim" data-claim-id="${c.id}" data-uid="${c.applicantUid || ""}" data-service-id="${c.serviceId}">
+                <button type="button" class="btn btn-primary btn-sm btn-approve-claim" data-claim-id="${escapeHtml(c.id)}" data-uid="${escapeHtml(c.applicantUid || "")}" data-service-id="${escapeHtml(c.serviceId)}">
                   ✅ Aprobar Titularidad
                 </button>
-                <button type="button" class="btn btn-secondary btn-sm btn-reject-claim" data-claim-id="${c.id}">
+                <button type="button" class="btn btn-secondary btn-sm btn-reject-claim" data-claim-id="${escapeHtml(c.id)}">
                   ❌ Rechazar
                 </button>
               `
@@ -518,8 +557,8 @@ https://ejemplo.com/foto2.jpg"></textarea>
               }
             </div>
           </div>
-        `,
-          )
+        `;
+          })
           .join("");
 
         // Attach listeners to approve/reject
@@ -567,7 +606,8 @@ https://ejemplo.com/foto2.jpg"></textarea>
 
     // Load claims and profile belonging to this manager
     const { getUserProfile } = await import("../lib/userProfile");
-    const [claims, profile] = await Promise.all([getUserClaims(db, user.uid), getUserProfile(db, user.uid)]);
+    const claims = role === "admin" ? allClaims.filter((claim) => claim.applicantUid === user.uid) : allClaims;
+    const profile = await getUserProfile(db, user.uid);
 
     const approvedClaims = claims.filter((c) => c.status === "approved");
     const profileManagedServices = profile?.managedServices || [];

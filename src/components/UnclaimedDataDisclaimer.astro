@@ -1,6 +1,7 @@
 ---
 import type { ServiceItem } from "../data/services/types";
 import type { Locale } from "../i18n";
+import { validateHttpsUrl } from "../lib/ownershipValidation";
 
 interface Props {
   service: ServiceItem;
@@ -10,7 +11,15 @@ interface Props {
 
 const { service, locale, translations } = Astro.props;
 
-const isOwnerVerified = Boolean(service.isClaimed && service.claimedByUid);
+const hasAssignedOwner = Boolean(service.isClaimed && service.claimedByUid);
+const isOwnerVerified = Boolean(
+  hasAssignedOwner &&
+  service.verified &&
+  service.verificationStatus === "verified_official" &&
+  service.verificationMethod &&
+  service.documentUrl &&
+  validateHttpsUrl(service.documentUrl).valid,
+);
 
 const texts = {
   es: {
@@ -19,11 +28,16 @@ const texts = {
     description:
       "La información de este negocio (horarios, contacto, precios y servicios) ha sido recopilada automáticamente a partir de registros públicos, Google Maps y la web oficial para facilitar el contacto con este servicio. Debido a posibles actualizaciones imprevistas, te recomendamos verificar los datos directamente en sus canales oficiales antes de acudir.",
     ownerPrompt:
-      "¿Eres el propietario o titular de este negocio? Reclama tu ficha gratis para verificarla, personalizarla y garantizar que los datos estén siempre 100% actualizados.",
-    claimBtn: "🏢 Reclamar Titularidad (Gratis)",
+      "Solicita gratis acceso para gestionar esta ficha. El equipo revisará la solicitud y la documentación antes de concederlo.",
+    ownerHeading: "¿Eres titular de este negocio?",
+    claimBtn: "🏢 Solicitar gestión (gratis)",
+    claimedTitle: "Titular asignado; verificación oficial pendiente",
+    claimedDesc:
+      "La ficha tiene un titular de gestión asignado, pero no se muestra como verificación oficial hasta revisar la documentación.",
     reportBtn: "🚩 Reportar dato erróneo",
     verifiedTitle: "👑 Ficha Oficial Gestionada por el Titular",
-    verifiedDesc: "Este comercio ha sido formalmente reclamado y verificado por su titular registrado.",
+    verifiedDesc:
+      "El equipo revisó documentación acreditativa de la titularidad. Esto no garantiza que todos los datos permanezcan siempre actualizados.",
     unverifiedTag: "⚠️ Sin verificar por titular humano",
   },
   en: {
@@ -32,11 +46,16 @@ const texts = {
     description:
       "This business's information (schedules, contact info, price ranges, and services) was gathered from open public sources, Google Maps, and official websites to help users find and reach local services. Because changes may occur, we recommend verifying details directly via the business's official channels before visiting.",
     ownerPrompt:
-      "Are you the owner or manager of this business? Claim your listing for free to verify it, customize your profile, and keep your official information 100% accurate.",
-    claimBtn: "🏢 Claim Business Listing (Free)",
+      "Request free access to manage this listing. The team will review your request and supporting documents before granting access.",
+    ownerHeading: "Are you the owner of this business?",
+    claimBtn: "🏢 Request management access (free)",
+    claimedTitle: "Manager assigned; official verification pending",
+    claimedDesc:
+      "A listing manager is assigned, but it is not shown as officially verified until its documentation has been reviewed.",
     reportBtn: "🚩 Report Incorrect Data",
     verifiedTitle: "👑 Official Profile Managed by Verified Owner",
-    verifiedDesc: "This business has been formally claimed and verified by its registered owner.",
+    verifiedDesc:
+      "The team reviewed ownership documentation. This does not guarantee that all listing details will always remain up to date.",
     unverifiedTag: "⚠️ Not verified by human owner",
   },
   ca: {
@@ -45,11 +64,16 @@ const texts = {
     description:
       "La informació d'aquest negoci (horaris, contacte, preus i serveis) ha estat recopilada a partir de registres públics, Google Maps i la web oficial per facilitar el contacte amb aquest servei. A causa de possibles canvis imprevistos, et recomanem comprovar les dades directament als seus canals oficials abans d'anar-hi.",
     ownerPrompt:
-      "Ets el propietari o titular d'aquest negoci? Reclama la teva fitxa de franc per verificar-la, personalitzar-la i garantir que les dades estiguin sempre 100% actualitzades.",
-    claimBtn: "🏢 Reclamar Titularitat (Gratis)",
+      "Sol·licita gratis accés per gestionar aquesta fitxa. L'equip revisarà la sol·licitud i la documentació abans de concedir-lo.",
+    ownerHeading: "Ets titular d'aquest negoci?",
+    claimBtn: "🏢 Sol·licitar gestió (gratuït)",
+    claimedTitle: "Titular assignat; verificació oficial pendent",
+    claimedDesc:
+      "La fitxa té un titular de gestió assignat, però no es mostra com a verificació oficial fins que se'n revisi la documentació.",
     reportBtn: "🚩 Reportar dada errònia",
     verifiedTitle: "👑 Fitxa Oficial Gestionada pel Titular",
-    verifiedDesc: "Aquest comerç ha estat formalment reclamat i verificat pel seu titular registrat.",
+    verifiedDesc:
+      "L'equip ha revisat la documentació de titularitat. Això no garanteix que totes les dades estiguin sempre actualitzades.",
     unverifiedTag: "⚠️ Sense verificar per titular humà",
   },
   de: {
@@ -58,11 +82,16 @@ const texts = {
     description:
       "Die Angaben zu diesem Unternehmen (Öffnungszeiten, Kontaktdaten, Preise und Dienstleistungen) wurden aus öffentlich zugänglichen Quellen, Google Maps und offiziellen Webseiten aggregiert. Da Änderungen vorkommen können, empfehlen wir, wichtige Angaben vor Ihrem Besuch direkt über die offiziellen Kanäle des Unternehmens zu prüfen.",
     ownerPrompt:
-      "Sind Sie der Inhaber oder Geschäftsführer dieses Unternehmens? Beanspruchen Sie Ihren Eintrag kostenlos, um Ihr Profil zu verifizieren, anzupassen und stets aktuell zu halten.",
-    claimBtn: "🏢 Unternehmensprofil beanspruchen (Kostenlos)",
+      "Beantragen Sie kostenlos die Verwaltung dieses Eintrags. Das Team prüft Ihren Antrag und die Nachweise, bevor es Zugriff gewährt.",
+    ownerHeading: "Sind Sie Inhaber dieses Unternehmens?",
+    claimBtn: "🏢 Verwaltungszugriff beantragen (kostenlos)",
+    claimedTitle: "Verwalter zugewiesen; offizielle Prüfung ausstehend",
+    claimedDesc:
+      "Diesem Eintrag ist ein Verwalter zugewiesen; als offiziell verifiziert wird er erst nach Prüfung der Unterlagen angezeigt.",
     reportBtn: "🚩 Fehlerhafte Daten melden",
     verifiedTitle: "👑 Offizielles Profil vom verifizierten Inhaber verwaltet",
-    verifiedDesc: "Dieses Unternehmen wurde offiziell beansprucht und durch den registrierten Inhaber verifiziert.",
+    verifiedDesc:
+      "Das Team hat die Inhaberschaftsunterlagen geprüft. Das garantiert nicht, dass alle Eintragsdaten stets aktuell bleiben.",
     unverifiedTag: "⚠️ Nicht vom Inhaber verifiziert",
   },
 };
@@ -78,6 +107,13 @@ const t = texts[locale] || texts.es;
       </div>
       <p class="notice-text">{t.verifiedDesc}</p>
     </div>
+  ) : hasAssignedOwner ? (
+    <div class="transparency-notice-box unverified-notice-box" role="status" aria-label={t.claimedTitle}>
+      <div class="notice-header">
+        <span class="notice-badge public-badge">👑 {t.claimedTitle}</span>
+      </div>
+      <p class="notice-text">{t.claimedDesc}</p>
+    </div>
   ) : (
     <div class="transparency-notice-box unverified-notice-box" role="region" aria-label={t.title}>
       <div class="notice-header">
@@ -90,8 +126,9 @@ const t = texts[locale] || texts.es;
 
       <div class="notice-owner-banner">
         <p class="notice-owner-prompt">
-          <strong>💼 {t.ownerPrompt}</strong>
+          <strong>💼 {t.ownerHeading}</strong>
         </p>
+        <p class="notice-text">{t.ownerPrompt}</p>
         <div class="notice-actions">
           <button
             type="button"

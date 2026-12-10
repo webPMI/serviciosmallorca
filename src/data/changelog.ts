@@ -55,9 +55,9 @@ export interface ReleaseLog {
   entries: ChangelogEntry[];
 }
 
-export const CURRENT_PLATFORM_VERSION = "1.1.1";
+export const CURRENT_PLATFORM_VERSION = "1.1.2";
 export const PLATFORM_RELEASE_DATE = "2026-12-10";
-export const PLATFORM_LAST_BUILD_TIMESTAMP = "2026-12-10T15:53:36+01:00";
+export const PLATFORM_LAST_BUILD_TIMESTAMP = "2026-12-10T16:53:08+01:00";
 
 /**
  * Devuelve la fecha y hora formateada de la última actualización según el idioma.
@@ -84,6 +84,62 @@ export function getFormattedBuildTimestamp(locale: "es" | "en" | "ca" | "de" = "
 }
 
 export const CHANGELOG_RELEASES: ReleaseLog[] = [
+  {
+    version: "1.1.2",
+    versionLabel: {
+      es: "v1.1.2 · Reclamaciones de titularidad fiables",
+      en: "v1.1.2 · Reliable business ownership claims",
+      ca: "v1.1.2 · Reclamacions de titularitat fiables",
+      de: "v1.1.2 · Zuverlässige Inhaberschaftsanträge",
+    },
+    type: "PATCH",
+    date: "2026-12-10",
+    summary: {
+      es: "Se conserva la intención de reclamar al iniciar sesión, se exige evidencia documental y los errores de lectura o escritura ya no aparentan éxito.",
+      en: "Claim intent is preserved through sign-in, documentary evidence is required, and read/write failures no longer appear successful.",
+      ca: "Es conserva la intenció de reclamar en iniciar sessió, s'exigeix evidència documental i els errors de lectura o escriptura ja no semblen èxits.",
+      de: "Die Antragsabsicht bleibt nach der Anmeldung erhalten, Belege sind erforderlich und Lese-/Schreibfehler erscheinen nicht mehr als Erfolg.",
+    },
+    highlights: {
+      es: [
+        "Retorno al formulario de reclamación después del inicio de sesión",
+        "CIF/NIF y evidencia HTTPS obligatorios para solicitar y aprobar",
+        "Errores de Firestore visibles y registrados, sin listas vacías engañosas",
+      ],
+      en: [
+        "Return to the claim form after sign-in",
+        "Tax ID and HTTPS evidence required for submission and approval",
+        "Firestore failures are surfaced and reported instead of appearing as empty lists",
+      ],
+      ca: [
+        "Retorn al formulari de reclamació després d'iniciar sessió",
+        "CIF/NIF i evidència HTTPS obligatoris per sol·licitar i aprovar",
+        "Errors de Firestore visibles i registrats, sense llistes buides enganyoses",
+      ],
+      de: [
+        "Rückkehr zum Antragsformular nach der Anmeldung",
+        "Steuernummer und HTTPS-Beleg für Antrag und Genehmigung erforderlich",
+        "Firestore-Fehler werden angezeigt und protokolliert statt als leere Listen dargestellt",
+      ],
+    },
+    entries: [
+      {
+        category: "FIX",
+        title: {
+          es: "Reclamaciones con evidencia y errores explícitos",
+          en: "Claims with evidence and explicit error states",
+          ca: "Reclamacions amb evidència i errors explícits",
+          de: "Anträge mit Belegen und klaren Fehlerzuständen",
+        },
+        description: {
+          es: "El formulario exige CIF/NIF y documento HTTPS; la aprobación requiere evidencia y conserva la titularidad correcta. Los errores de Firestore se propagan, se registran y se muestran sin confundirlos con una cola vacía. El panel presenta el enlace documental con escape seguro.",
+          en: "The form requires a tax ID and HTTPS document; approval requires evidence and preserves ownership. Firestore errors propagate, are reported, and are shown without being confused with an empty queue. The dashboard renders the evidence link safely.",
+          ca: "El formulari exigeix CIF/NIF i document HTTPS; l'aprovació requereix evidència i conserva la titularitat correcta. Els errors de Firestore es propaguen, es registren i es mostren sense confondre'ls amb una cua buida. El panell presenta l'enllaç documental amb escapament segur.",
+          de: "Das Formular verlangt Steuernummer und HTTPS-Dokument; die Genehmigung erfordert Belege und bewahrt die korrekte Inhaberschaft. Firestore-Fehler werden weitergegeben, protokolliert und angezeigt, statt mit einer leeren Warteschlange verwechselt zu werden. Das Dashboard stellt den Beleg-Link sicher dar.",
+        },
+      },
+    ],
+  },
   {
     version: "1.1.1",
     versionLabel: {

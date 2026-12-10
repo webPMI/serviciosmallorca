@@ -9,6 +9,7 @@ import type {
 import type { Firestore } from "firebase/firestore";
 import type { VerificationMethod } from "./managerSecurityEngine";
 import { reportClientFailure } from "./clientTelemetry";
+import { validateHttpsUrl } from "./ownershipValidation";
 
 /**
  * Campos que SOLO puede escribir un administrador.
@@ -264,6 +265,13 @@ export async function getServiceOverrideFresh(
 export function mergeServiceWithOverride(staticService: ServiceItem, override: ServiceOverride | null): ServiceItem {
   if (!override || !isDatabaseOverridesEnabled()) return staticService;
 
+  const overrideClaimsOfficialVerification =
+    override.verified === true || override.verificationStatus === "verified_official";
+  const hasValidVerificationEvidence = Boolean(
+    override.verificationMethod && override.documentUrl && validateHttpsUrl(override.documentUrl).valid,
+  );
+  const overrideHasVerifiedSeal = overrideClaimsOfficialVerification && hasValidVerificationEvidence;
+
   // Filtrar entradas de evolución: conservar histórico legítimo y purgar datos erróneos
   const existingHistory = staticService.evolutionHistory || [];
   const overrideHistory = (override.evolutionHistory || []).filter((h) => h.action !== "purge_erroneous");
@@ -284,11 +292,27 @@ export function mergeServiceWithOverride(staticService: ServiceItem, override: S
     image: override.image || staticService.image,
     gallery: override.gallery && override.gallery.length > 0 ? override.gallery : staticService.gallery,
     evolutionHistory: mergedHistory.length > 0 ? mergedHistory : undefined,
-    verified: override.verified !== undefined ? override.verified : staticService.verified,
-    verificationStatus: override.verificationStatus || staticService.verificationStatus,
-    trustLevel: override.trustLevel || staticService.trustLevel,
-    confidenceScore: override.confidenceScore !== undefined ? override.confidenceScore : staticService.confidenceScore,
-    lastVerifiedAt: override.lastVerifiedAt || staticService.lastVerifiedAt,
+    verified: overrideClaimsOfficialVerification
+      ? overrideHasVerifiedSeal
+      : (override.verified ?? staticService.verified),
+    verificationStatus:
+      overrideClaimsOfficialVerification && !overrideHasVerifiedSeal
+        ? "needs_manual_review"
+        : override.verificationStatus || staticService.verificationStatus,
+    trustLevel:
+      overrideClaimsOfficialVerification && !overrideHasVerifiedSeal
+        ? (staticService.trustLevel ?? "level_1_discovery")
+        : override.trustLevel || staticService.trustLevel,
+    confidenceScore:
+      overrideClaimsOfficialVerification && !overrideHasVerifiedSeal
+        ? staticService.confidenceScore
+        : (override.confidenceScore ?? staticService.confidenceScore),
+    lastVerifiedAt:
+      overrideClaimsOfficialVerification && !overrideHasVerifiedSeal
+        ? staticService.lastVerifiedAt
+        : override.lastVerifiedAt || staticService.lastVerifiedAt,
+    verificationMethod: overrideHasVerifiedSeal ? override.verificationMethod : staticService.verificationMethod,
+    documentUrl: overrideHasVerifiedSeal ? override.documentUrl : staticService.documentUrl,
     isClaimed: override.isClaimed !== undefined ? override.isClaimed : staticService.isClaimed,
     claimedByUid: override.claimedByUid || staticService.claimedByUid,
     claimedAt: override.claimedAt || staticService.claimedAt,
@@ -329,6 +353,12 @@ export function mergeServiceWithOverride(staticService: ServiceItem, override: S
 export function buildServiceItemFromOverride(slug: string, override: ServiceOverride | null): ServiceItem | null {
   if (!override || !override.name) return null;
 
+  const overrideClaimsOfficialVerification =
+    override.verified === true || override.verificationStatus === "verified_official";
+  const hasValidVerificationEvidence = Boolean(
+    override.verificationMethod && override.documentUrl && validateHttpsUrl(override.documentUrl).valid,
+  );
+  const hasVerifiedSeal = overrideClaimsOfficialVerification && hasValidVerificationEvidence;
   const descEs = override.fullDescription?.es || "";
   const shortEs = descEs.length > 160 ? `${descEs.slice(0, 157)}...` : descEs || `${override.name} en Mallorca.`;
   const query = encodeURIComponent(`${override.name} ${override.address || ""} Mallorca`.trim());
@@ -354,13 +384,22 @@ export function buildServiceItemFromOverride(slug: string, override: ServiceOver
     rating: null,
     reviewCount: null,
     status: override.status || "open",
-    verified: override.verified ?? false,
-    verificationStatus: override.verificationStatus ?? "pending_audit",
-    trustLevel: override.trustLevel ?? "level_1_discovery",
-    confidenceScore: override.confidenceScore ?? 80,
+    verified: overrideClaimsOfficialVerification ? hasVerifiedSeal : (override.verified ?? false),
+    verificationStatus:
+      overrideClaimsOfficialVerification && !hasVerifiedSeal
+        ? "needs_manual_review"
+        : (override.verificationStatus ?? "pending_audit"),
+    trustLevel:
+      overrideClaimsOfficialVerification && !hasVerifiedSeal
+        ? "level_1_discovery"
+        : (override.trustLevel ?? "level_1_discovery"),
+    confidenceScore:
+      overrideClaimsOfficialVerification && !hasVerifiedSeal ? undefined : (override.confidenceScore ?? 80),
     isClaimed: override.isClaimed ?? true,
     claimedByUid: override.claimedByUid,
     claimedAt: override.claimedAt,
+    verificationMethod: hasVerifiedSeal ? override.verificationMethod : undefined,
+    documentUrl: hasVerifiedSeal ? override.documentUrl : undefined,
     image: override.image || "/images/placeholder-mallorca.svg",
     gallery: override.gallery && override.gallery.length > 0 ? override.gallery : undefined,
     shortDescription: {
@@ -426,7 +465,7 @@ async function readRawOverride(db: Firestore, slug: string): Promise<ServiceOver
     return exists ? (snap.data() as ServiceOverride) : null;
   } catch (error) {
     reportOverrideFailure("preflight-read", slug, error);
-    return null;
+    throw error;
   }
 }
 
@@ -593,15 +632,21 @@ export function buildClaimedOverridePayload(input: {
   reviewerUid: string;
   businessTaxId: string;
   serviceId: string;
-  documentUrl?: string;
-  verificationMethod?: VerificationMethod;
+  documentUrl: string;
+  verificationMethod: VerificationMethod;
   claimedAt?: string;
   existingAuditTrail?: DetailedAuditTrailEntry[];
 }): ServiceOverride {
   const claimedAt = input.claimedAt ?? new Date().toISOString();
-  const verificationMethod = input.verificationMethod ?? "manual_notarial";
-  const documentUrl =
-    input.documentUrl ?? (input.businessTaxId?.startsWith("https://") ? input.businessTaxId : undefined);
+  const documentUrl = input.documentUrl.trim();
+  const urlCheck = validateHttpsUrl(documentUrl);
+  if (!input.verificationMethod || !urlCheck.valid) {
+    throw new OverrideGuardError(
+      "missing_evidence",
+      "No se puede aprobar la titularidad sin método de acreditación y documento HTTPS.",
+    );
+  }
+  const verificationMethod = input.verificationMethod;
 
   const claimEntry: DetailedAuditTrailEntry = {
     id: `${Date.now()}-claim`,
@@ -626,7 +671,7 @@ export function buildClaimedOverridePayload(input: {
     confidenceScore: 98,
     lastVerifiedAt: claimedAt,
     verificationMethod,
-    ...(documentUrl ? { documentUrl } : {}),
+    documentUrl,
     verifiedByUid: input.reviewerUid,
     verifiedByRole: "admin",
     auditTrail: [...(input.existingAuditTrail ?? []), claimEntry].slice(-AUDIT_TRAIL_LIMIT),

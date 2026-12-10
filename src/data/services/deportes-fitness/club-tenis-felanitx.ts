@@ -6,11 +6,11 @@ export const CLUB_TENIS_FELANITX: ServiceItem = {
   name: "Club Tennis Felanitx (Poliesportiu Guillem Timoner)",
   category: "deportes-fitness",
   sectorId: "deportes-aire-libre",
-  subcategories: ["tennis","padel"],
+  subcategories: ["tennis", "padel"],
   zone: "santanyi-migjorn",
   address: "Carretera Felanitx-Campos, Km 1, 07200 Felanitx, Illes Balears",
   addressAccuracy: "verified_manual",
-  coordinates: {"lat":39.4678,"lng":3.1412},
+  coordinates: { lat: 39.4678, lng: 3.1412 },
   coordinatesAccuracy: "verified_manual",
   rating: 4.5,
   ratingSource: "verified_manual",
@@ -27,19 +27,19 @@ export const CLUB_TENIS_FELANITX: ServiceItem = {
   email: "ctennisfelanitx@gmail.com",
   website: "https://felanitx.org",
   schedule: "Lunes a Viernes: 07:00 - 21:30 | Sábado: 08:30 - 14:00",
-  image: "/images/sports/club-tennis-felanitx.jpg",
-  gallery: ["/images/sports/club-tennis-felanitx.jpg", "/images/categories/deportes.jpg"],
+  image: "/images/sports/club-tenis-felanitx.jpg",
+  gallery: ["/images/sports/club-tenis-felanitx.jpg", "/images/categories/deportes.jpg"],
   shortDescription: {
-      "es": "Instalaciones de tenis y pádel federadas en el complejo deportivo municipal Guillem Timoner de Felanitx.",
-      "en": "Federated tennis and padel facilities in the municipal Guillem Timoner sports complex in Felanitx.",
-      "ca": "Instal·lacions de tennis i pàdel federades al complex esportiu municipal Guillem Timoner de Felanitx.",
-      "de": "Städtische Tennis- und Padelanlagen im Sportkomplex Guillem Timoner in Felanitx."
+    es: "Instalaciones de tenis y pádel federadas en el complejo deportivo municipal Guillem Timoner de Felanitx.",
+    en: "Federated tennis and padel facilities in the municipal Guillem Timoner sports complex in Felanitx.",
+    ca: "Instal·lacions de tennis i pàdel federades al complex esportiu municipal Guillem Timoner de Felanitx.",
+    de: "Städtische Tennis- und Padelanlagen im Sportkomplex Guillem Timoner in Felanitx.",
   },
   fullDescription: {
-      "es": "El Club Tennis Felanitx opera dentro del Poliesportiu Municipal Guillem Timoner. Cuenta con pistas de tenis de superficie rápida y tierra, pistas de pádel de cristal, piscina municipal anexa y escuela deportiva activa vinculada a la Federación Balear de Tenis.",
-      "en": "Club Tennis Felanitx operates inside the municipal Guillem Timoner sports facility. Offering hard and clay tennis courts, glass padel courts, adjacent pool, and junior tennis academy.",
-      "ca": "El Club Tennis Felanitx ofereix pistes de tennis i pàdel al Poliesportiu Guillem Timoner, amb escola formativa i competicions insulars.",
-      "de": "Club Tennis Felanitx bietet Tennis- und Padelplätze im städtischen Sportzentrum Guillem Timoner."
+    es: "El Club Tennis Felanitx opera dentro del Poliesportiu Municipal Guillem Timoner. Cuenta con pistas de tenis de superficie rápida y tierra, pistas de pádel de cristal, piscina municipal anexa y escuela deportiva activa vinculada a la Federación Balear de Tenis.",
+    en: "Club Tennis Felanitx operates inside the municipal Guillem Timoner sports facility. Offering hard and clay tennis courts, glass padel courts, adjacent pool, and junior tennis academy.",
+    ca: "El Club Tennis Felanitx ofereix pistes de tennis i pàdel al Poliesportiu Guillem Timoner, amb escola formativa i competicions insulars.",
+    de: "Club Tennis Felanitx bietet Tennis- und Padelplätze im städtischen Sportzentrum Guillem Timoner.",
   },
   highlights: {
     es: [

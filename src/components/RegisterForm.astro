@@ -174,7 +174,7 @@ const { translations, loginUrl } = Astro.props;
       </button>
 
       <div class="auth-footer">
-        <a href={loginUrl} class="auth-link">
+        <a href={loginUrl} class="auth-link" data-auth-return-link>
           {translations["auth.register.hasAccount"]}
           <strong>{translations["auth.register.loginLink"]}</strong>
         </a>
@@ -188,6 +188,12 @@ const { translations, loginUrl } = Astro.props;
   import { auth, googleProvider, db, isFirebaseAuthConfigured } from "../lib/firebase";
   import { createUserProfile } from "../lib/userProfile";
   import { recordUserLegalConsent } from "../lib/legalComplianceEngine";
+  import { preserveAuthReturnTo } from "../lib/claimNavigation";
+
+  const authReturnLink = document.querySelector<HTMLAnchorElement>("[data-auth-return-link]");
+  if (authReturnLink) {
+    authReturnLink.href = preserveAuthReturnTo(authReturnLink.href, new URL(window.location.href));
+  }
 
   const form = document.getElementById("register-form") as HTMLFormElement | null;
   const nameInput = document.getElementById("name") as HTMLInputElement | null;

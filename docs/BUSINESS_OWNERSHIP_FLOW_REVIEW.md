@@ -54,6 +54,13 @@ Todas las referencias `archivo:línea` de este documento fueron **verificadas un
 | **P2-6** Sin rate limiting                                | ✅ Cerrado                               | `checkRateLimit("claim:{uid}", 3, 15 min)` y `checkRateLimit("submission:{uid}", 3, 30 min)` activos en cliente y formularios                                                                                                |
 | **P2-7** Botones Aprobar/Rechazar en el panel del manager | ✅ Cerrado                               | Solo se renderizan con `role === "admin"`; el manager ve el estado sin acciones que fallarían por reglas                                                                                                                     |
 
+### Ajustes de fiabilidad del flujo (2026-12-10)
+
+- La intención `intent=claim` se conserva en `returnTo` durante la autenticación y reabre la reclamación en la ficha localizada.
+- El formulario y las reglas de Firestore exigen CIF/NIF, método de acreditación y documento HTTPS; la aprobación valida la evidencia antes del batch atómico.
+- Los fallos de lectura y escritura de claims se registran y propagan. Los paneles y el perfil muestran un estado de error distinto de una cola vacía.
+- El panel de auditoría escapa los datos del solicitante y solo enlaza documentos HTTPS.
+
 **Verificación:** `npx tsc --noEmit` → 0 errores · `npx vitest run` → 103 ficheros en verde · `npm run build` → OK. Cobertura de invariantes en `tests/unit/serviceActions.test.ts`, `tests/unit/serviceOverrides.test.ts`, `tests/unit/ownershipValidation.test.ts` y `tests/unit/firestoreRulesStatic.test.ts` (GR-05).
 
 ---

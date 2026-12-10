@@ -15,7 +15,7 @@ import {
 } from "firebase/firestore";
 import { reportClientFailure } from "./clientTelemetry";
 import { buildClaimedOverridePayload, getServiceOverrideFresh } from "./serviceOverrides";
-import { slugify } from "./ownershipValidation";
+import { slugify, validateHttpsUrl } from "./ownershipValidation";
 import { checkRateLimit } from "./managerSecurityEngine";
 
 export type RequestStatus = "pending" | "approved" | "rejected" | "processed";
@@ -27,6 +27,7 @@ export type ServiceRequestErrorCode =
   | "missing_business"
   | "claim_not_found"
   | "ownership_conflict"
+  | "missing_evidence"
   | "rate_limited";
 
 /**
@@ -132,6 +133,9 @@ export interface ServiceDeletionRequest {
   applicantEmail: string;
   reason: string;
   status: RequestStatus;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  decisionNotes?: string;
   createdAt: any;
   updatedAt?: any;
 }
@@ -148,79 +152,38 @@ export interface ServiceReport {
   category: ReportCategory;
   description: string;
   status: RequestStatus;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  decisionNotes?: string;
   createdAt: any;
   updatedAt?: any;
 }
 
 // -----------------------------------------------------------------------------
-// SERVICE CLAIMS (Reclamación de negocio con persistencia híbrida Firestore + LocalStorage)
+// SERVICE CLAIMS (Reclamación de negocio persistida en Firestore)
 // -----------------------------------------------------------------------------
-const CLAIMS_STORAGE_KEY = "sm_service_claims";
-
-function getLocalClaims(): ServiceClaim[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const data = localStorage.getItem(CLAIMS_STORAGE_KEY);
-    if (!data) return [];
-    const parsed = JSON.parse(data);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (err) {
-    // CORRECCIÓN MEDIA #5: Mejorar manejo de errores de LocalStorage
-    if (err instanceof DOMException && (err.name === "QuotaExceededError" || err.name === "SecurityError")) {
-      console.warn("LocalStorage access denied or quota exceeded:", err.name);
-    } else {
-      console.warn("Could not parse local claims:", err);
-    }
-    return [];
-  }
-}
-
-function saveLocalClaim(claim: ServiceClaim): void {
-  if (typeof window === "undefined") return;
-  try {
-    const existing = getLocalClaims();
-    const filtered = existing.filter((c) => c.id !== claim.id);
-    filtered.unshift(claim);
-
-    // CORRECCIÓN MEDIA #5: Verificar cuota antes de guardar
-    const data = JSON.stringify(filtered);
-    localStorage.setItem(CLAIMS_STORAGE_KEY, data);
-  } catch (err) {
-    // CORRECCIÓN MEDIA #5: Manejo específico de errores de cuota y seguridad
-    if (err instanceof DOMException) {
-      if (err.name === "QuotaExceededError") {
-        console.warn("LocalStorage quota exceeded, attempting to clear old claims");
-        try {
-          const existing = getLocalClaims();
-          const reduced = existing.slice(0, 10); // Mantener solo los 10 más recientes
-          localStorage.setItem(CLAIMS_STORAGE_KEY, JSON.stringify(reduced));
-        } catch (retryErr) {
-          console.warn("Failed to save claim even after cleanup:", retryErr);
-        }
-      } else if (err.name === "SecurityError") {
-        console.warn("LocalStorage access denied (private mode):", err);
-      } else {
-        console.warn("LocalStorage error:", err);
-      }
-    } else {
-      console.warn("Could not save claim locally:", err);
-    }
-  }
-}
-
 /**
  * Crea una reclamación de titularidad con **deduplicación real** (INV-04):
  *  1. El ID es determinista (`serviceId` + `uid`), así un reintento no genera duplicados.
  *  2. Se comprueba que el usuario no tenga ya una solicitud para ese negocio.
  *  3. Se comprueba que la ficha no esté ya gestionada por otro titular.
+ *  4. La evidencia se valida antes de crear una solicitud que pueda aprobarse.
  *
- * @throws {ServiceRequestError} `duplicate_claim` | `already_claimed`
+ * @throws {ServiceRequestError} `duplicate_claim` | `already_claimed` | `missing_evidence`
  */
 export async function createServiceClaim(
   db: Firestore,
   claim: Omit<ServiceClaim, "status" | "createdAt">,
 ): Promise<string> {
   const claimId = claim.id?.trim() ? claim.id : buildClaimId(claim.serviceId, claim.applicantUid);
+  const evidenceCheck = validateHttpsUrl(claim.documentUrl ?? "");
+  if (!claim.businessTaxId?.trim() || !claim.verificationMethod || !evidenceCheck.valid) {
+    throw new ServiceRequestError(
+      "missing_evidence",
+      "Para solicitar la titularidad, indica el CIF/NIF y un enlace HTTPS al documento acreditativo.",
+      { serviceId: claim.serviceId },
+    );
+  }
 
   // 0) Rate limiting (P2-6 / INV-04): control de bombardeo en la creación de solicitudes
   const claimRate = checkRateLimit(`claim:${claim.applicantUid}:${claim.serviceId}`, 5, 60000);
@@ -231,13 +194,6 @@ export async function createServiceClaim(
       { applicantUid: claim.applicantUid, serviceId: claim.serviceId },
     );
   }
-
-  const fullClaim: ServiceClaim = {
-    ...claim,
-    id: claimId,
-    status: "pending",
-    createdAt: new Date().toISOString(),
-  };
 
   // 1) Deduplicación: ¿ya existe una solicitud con este ID determinista?
   let existingClaim: ServiceClaim | null = null;
@@ -272,9 +228,6 @@ export async function createServiceClaim(
     );
   }
 
-  // 3) Resiliencia offline: la copia local permite reintentar sin perder los datos.
-  saveLocalClaim(fullClaim);
-
   try {
     await setDoc(
       doc(db, "service_claims", claimId),
@@ -290,24 +243,19 @@ export async function createServiceClaim(
       category: "DATABASE",
       resource: claimId,
     });
+    throw error;
   }
 
   return claimId;
 }
 
 export async function getUserClaims(db: Firestore, uid: string): Promise<ServiceClaim[]> {
-  const localClaims = getLocalClaims().filter((c) => c.applicantUid === uid || !c.applicantUid);
   try {
     const q = query(collection(db, "service_claims"), where("applicantUid", "==", uid));
     const snapshot = await getDocs(q);
     const remoteItems = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as ServiceClaim);
 
-    // Unir locales y remotos deduplicando por ID
-    const map = new Map<string, ServiceClaim>();
-    localClaims.forEach((c) => map.set(c.id, c));
-    remoteItems.forEach((c) => map.set(c.id, c));
-
-    return Array.from(map.values()).sort((a, b) => {
+    return remoteItems.sort((a, b) => {
       const timeA =
         (a.createdAt as any)?.toMillis?.() ||
         (a.createdAt as any)?.seconds ||
@@ -320,22 +268,17 @@ export async function getUserClaims(db: Firestore, uid: string): Promise<Service
     });
   } catch (error) {
     reportClientFailure("getClaims/read", error, { category: "DATABASE" });
-    return localClaims;
+    throw error;
   }
 }
 
 export async function getAllClaims(db: Firestore): Promise<ServiceClaim[]> {
-  const localClaims = getLocalClaims();
   try {
     const q = query(collection(db, "service_claims"), orderBy("createdAt", "desc"));
     const snapshot = await getDocs(q);
     const remoteItems = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as ServiceClaim);
 
-    const map = new Map<string, ServiceClaim>();
-    localClaims.forEach((c) => map.set(c.id, c));
-    remoteItems.forEach((c) => map.set(c.id, c));
-
-    return Array.from(map.values()).sort((a, b) => {
+    return remoteItems.sort((a, b) => {
       const timeA =
         (a.createdAt as any)?.toMillis?.() ||
         (a.createdAt as any)?.seconds ||
@@ -348,7 +291,7 @@ export async function getAllClaims(db: Firestore): Promise<ServiceClaim[]> {
     });
   } catch (error) {
     reportClientFailure("getClaims/read", error, { category: "DATABASE" });
-    return localClaims;
+    throw error;
   }
 }
 
@@ -398,21 +341,6 @@ export async function updateClaimStatus(
   status: RequestStatus,
   decision: ClaimDecision = {},
 ): Promise<void> {
-  // Actualizar en LocalStorage (respuesta inmediata en UI)
-  if (typeof window !== "undefined") {
-    try {
-      const all = getLocalClaims();
-      const match = all.find((c) => c.id === claimId);
-      if (match) {
-        match.status = status;
-        match.updatedAt = new Date().toISOString();
-        localStorage.setItem(CLAIMS_STORAGE_KEY, JSON.stringify(all));
-      }
-    } catch (error) {
-      reportClientFailure("updateClaimStatus/localStorage", error, { category: "CLIENT_JS", resource: claimId });
-    }
-  }
-
   if (status !== "approved") {
     await updateDoc(doc(db, "service_claims", claimId), {
       status,
@@ -443,8 +371,25 @@ export async function updateClaimStatus(
     });
   }
   const claim = claimSnap.data() as ServiceClaim;
+  if (claim.applicantUid !== applicantUid || claim.serviceId !== serviceId) {
+    throw new ServiceRequestError(
+      "ownership_conflict",
+      "Los datos del solicitante o del negocio no coinciden con la reclamación almacenada.",
+      { claimId },
+    );
+  }
 
   const slug = resolveServiceSlug(claim, serviceId, decision.serviceSlug);
+  const documentUrl =
+    claim.documentUrl || (claim.verificationProof?.startsWith("https://") ? claim.verificationProof : undefined);
+  const verificationMethod = claim.verificationMethod ?? (documentUrl ? "official_document" : undefined);
+  if (!documentUrl || !verificationMethod || !validateHttpsUrl(documentUrl).valid) {
+    throw new ServiceRequestError(
+      "missing_evidence",
+      "No se puede aprobar la reclamación sin método de acreditación y documento HTTPS revisados.",
+      { claimId, slug },
+    );
+  }
   const [existingOverride, userSnap] = await Promise.all([
     getServiceOverrideFresh(db, slug),
     getDoc(doc(db, "users", applicantUid)),
@@ -489,10 +434,9 @@ export async function updateClaimStatus(
       applicantUid,
       reviewerUid,
       serviceId,
-      businessTaxId: claim.businessTaxId || claim.verificationProof || "",
-      documentUrl:
-        claim.documentUrl || (claim.verificationProof?.startsWith("https://") ? claim.verificationProof : undefined),
-      verificationMethod: claim.verificationMethod,
+      businessTaxId: claim.businessTaxId || "",
+      documentUrl,
+      verificationMethod,
       claimedAt: reviewedAt,
       existingAuditTrail: existingOverride?.auditTrail,
     }),
@@ -744,14 +688,23 @@ export async function getAllDeletionRequests(db: Firestore): Promise<ServiceDele
   }
 }
 
+export interface ModerationDecision {
+  reviewerUid?: string;
+  notes?: string;
+}
+
 export async function updateDeletionRequestStatus(
   db: Firestore,
   requestId: string,
   status: RequestStatus,
+  decision: ModerationDecision = {},
 ): Promise<void> {
   const reqRef = doc(db, "service_deletion_requests", requestId);
   await updateDoc(reqRef, {
     status,
+    ...(decision.reviewerUid ? { reviewedBy: decision.reviewerUid } : {}),
+    reviewedAt: new Date().toISOString(),
+    ...(decision.notes ? { decisionNotes: decision.notes } : {}),
     updatedAt: serverTimestamp(),
   });
 }
@@ -785,6 +738,28 @@ export async function createServiceReport(
   );
 }
 
+export async function getUserReports(db: Firestore, uid: string): Promise<ServiceReport[]> {
+  try {
+    const q = query(collection(db, "service_reports"), where("reporterUid", "==", uid));
+    const snapshot = await getDocs(q);
+    const items = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as ServiceReport);
+    return items.sort((a, b) => {
+      const timeA =
+        (a.createdAt as any)?.toMillis?.() ||
+        (a.createdAt as any)?.seconds ||
+        (typeof a.createdAt === "string" ? new Date(a.createdAt).getTime() : 0);
+      const timeB =
+        (b.createdAt as any)?.toMillis?.() ||
+        (b.createdAt as any)?.seconds ||
+        (typeof b.createdAt === "string" ? new Date(b.createdAt).getTime() : 0);
+      return timeB - timeA;
+    });
+  } catch (error) {
+    reportClientFailure("getUserReports/read", error, { category: "DATABASE" });
+    return [];
+  }
+}
+
 export async function getAllReports(db: Firestore): Promise<ServiceReport[]> {
   try {
     const q = query(collection(db, "service_reports"), orderBy("createdAt", "desc"));
@@ -796,10 +771,18 @@ export async function getAllReports(db: Firestore): Promise<ServiceReport[]> {
   }
 }
 
-export async function updateReportStatus(db: Firestore, reportId: string, status: RequestStatus): Promise<void> {
+export async function updateReportStatus(
+  db: Firestore,
+  reportId: string,
+  status: RequestStatus,
+  decision: ModerationDecision = {},
+): Promise<void> {
   const repRef = doc(db, "service_reports", reportId);
   await updateDoc(repRef, {
     status,
+    ...(decision.reviewerUid ? { reviewedBy: decision.reviewerUid } : {}),
+    reviewedAt: new Date().toISOString(),
+    ...(decision.notes ? { decisionNotes: decision.notes } : {}),
     updatedAt: serverTimestamp(),
   });
 }

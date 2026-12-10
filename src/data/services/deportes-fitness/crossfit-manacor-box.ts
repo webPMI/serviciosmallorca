@@ -6,11 +6,11 @@ export const CROSSFIT_MANACOR_BOX: ServiceItem = {
   name: "CrossFit Manacor (Official Affiliate)",
   category: "deportes-fitness",
   sectorId: "deportes-aire-libre",
-  subcategories: ["crossfit","fitness_gym"],
+  subcategories: ["crossfit", "fitness_gym"],
   zone: "manacor-llevant",
   address: "Carrer de Rafel Ferrer Massanet, 40, 07500 Manacor, Illes Balears",
   addressAccuracy: "verified_manual",
-  coordinates: {"lat":39.5714,"lng":3.2085},
+  coordinates: { lat: 39.5714, lng: 3.2085 },
   coordinatesAccuracy: "verified_manual",
   rating: 4.9,
   ratingSource: "verified_manual",
@@ -27,19 +27,19 @@ export const CROSSFIT_MANACOR_BOX: ServiceItem = {
   email: "info@crossfitmanacor.com",
   website: "https://crossfitmanacor.com",
   schedule: "Lunes a Viernes: 07:00 - 21:30 | Sábado: 08:30 - 14:00",
-  image: "/images/sports/crossfit-manacor.jpg",
-  gallery: ["/images/sports/crossfit-manacor.jpg", "/images/categories/deportes.jpg"],
+  image: "/images/sports/crossfit-manacor-box.jpg",
+  gallery: ["/images/sports/crossfit-manacor-box.jpg", "/images/categories/deportes.jpg"],
   shortDescription: {
-      "es": "Primer box afiliado oficial en el Levante mallorquín con sesiones WOD, Hyrox y halterofilia.",
-      "en": "First official CrossFit affiliate in Eastern Mallorca featuring WODs, Hyrox conditioning, and weightlifting.",
-      "ca": "Primer box afiliat oficial al Llevant mallorquí amb sessions WOD, Hyrox i halterofília.",
-      "de": "Erste offizielle CrossFit-Box im Osten Mallorcas mit WODs, Hyrox-Training und Gewichtheben."
+    es: "Primer box afiliado oficial en el Levante mallorquín con sesiones WOD, Hyrox y halterofilia.",
+    en: "First official CrossFit affiliate in Eastern Mallorca featuring WODs, Hyrox conditioning, and weightlifting.",
+    ca: "Primer box afiliat oficial al Llevant mallorquí amb sessions WOD, Hyrox i halterofília.",
+    de: "Erste offizielle CrossFit-Box im Osten Mallorcas mit WODs, Hyrox-Training und Gewichtheben.",
   },
   fullDescription: {
-      "es": "CrossFit Manacor es el centro de referencia en la comarca de Llevant para la práctica del CrossFit oficial. Cuenta con entrenadores certificados Level 1 y 2, preparación específica para competiciones Hyrox, clases de halterofilia y pase diario Drop In para deportistas.",
-      "en": "CrossFit Manacor is the leading affiliate in Eastern Mallorca. Featuring certified L1/L2 trainers, Hyrox race prep, Olympic lifting clinics, and drop-in passes for visiting athletes.",
-      "ca": "CrossFit Manacor compta amb entrenadors certificats L1/L2, preparació Hyrox i sessions per a esportistes a Manacor.",
-      "de": "CrossFit Manacor bietet zertifizierte Trainer, Hyrox-Vorbereitung und Drop-Ins im Osten Mallorcas."
+    es: "CrossFit Manacor es el centro de referencia en la comarca de Llevant para la práctica del CrossFit oficial. Cuenta con entrenadores certificados Level 1 y 2, preparación específica para competiciones Hyrox, clases de halterofilia y pase diario Drop In para deportistas.",
+    en: "CrossFit Manacor is the leading affiliate in Eastern Mallorca. Featuring certified L1/L2 trainers, Hyrox race prep, Olympic lifting clinics, and drop-in passes for visiting athletes.",
+    ca: "CrossFit Manacor compta amb entrenadors certificats L1/L2, preparació Hyrox i sessions per a esportistes a Manacor.",
+    de: "CrossFit Manacor bietet zertifizierte Trainer, Hyrox-Vorbereitung und Drop-Ins im Osten Mallorcas.",
   },
   highlights: {
     es: [

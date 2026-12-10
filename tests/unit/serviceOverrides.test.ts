@@ -418,6 +418,8 @@ describe("mergeServiceWithOverride · Fusión estático + dinámico", () => {
       isClaimed: true,
       claimedByUid: "titular-123",
       claimedAt: "2026-09-27T10:00:00Z",
+      verificationMethod: "official_document",
+      documentUrl: "https://drive.example.com/iae036.pdf",
     };
 
     const merged = mergeServiceWithOverride(staticService, override);
@@ -428,6 +430,23 @@ describe("mergeServiceWithOverride · Fusión estático + dinámico", () => {
     expect(merged.isClaimed).toBe(true);
     expect(merged.claimedByUid).toBe("titular-123");
     expect(merged.claimedAt).toBe("2026-09-27T10:00:00Z");
+    expect(merged.verificationMethod).toBe("official_document");
+    expect(merged.documentUrl).toBe("https://drive.example.com/iae036.pdf");
+  });
+
+  it("no presenta como verificado un override sin evidencia HTTPS", () => {
+    const merged = mergeServiceWithOverride(staticService, {
+      verified: true,
+      verificationStatus: "verified_official",
+      trustLevel: "level_3_official",
+      confidenceScore: 98,
+      isClaimed: true,
+      claimedByUid: "titular-123",
+    });
+
+    expect(merged.verified).toBe(false);
+    expect(merged.verificationStatus).toBe("needs_manual_review");
+    expect(merged.trustLevel).toBe("level_1_discovery");
   });
 
   it("getAllServiceOverrides carga todos los overrides y los pre-puebla en caché", async () => {
@@ -485,7 +504,7 @@ describe("verifyBusinessAsAdmin · Sello oficial con evidencia y sin apropiació
 
     await expect(
       verifyBusinessAsAdmin({ kind: "db" } as never, "bodega-sin-prueba", "admin-1", {
-        verificationMethod: "manual_notarial",
+        verificationMethod: "official_document",
         documentUrl: "http://insecure.local/x.pdf",
       }),
     ).rejects.toMatchObject({ code: "missing_evidence" });
@@ -536,7 +555,9 @@ describe("Bloque vinculante · utilidades puras", () => {
       applicantUid: "user-42",
       reviewerUid: "admin-1",
       serviceId: "svc-bar-1",
-      businessTaxId: "https://drive.example.com/iae036.pdf",
+      businessTaxId: "B07000000",
+      documentUrl: "https://drive.example.com/iae036.pdf",
+      verificationMethod: "official_document",
       existingAuditTrail: [],
     });
 
@@ -546,10 +567,23 @@ describe("Bloque vinculante · utilidades puras", () => {
       isClaimed: true,
       verifiedByUid: "admin-1",
       verifiedByRole: "admin",
-      verificationMethod: "manual_notarial",
+      verificationMethod: "official_document",
       documentUrl: "https://drive.example.com/iae036.pdf",
     });
     expect(payload.auditTrail?.[0]).toMatchObject({ action: "claimed", authorRole: "admin", authorUid: "admin-1" });
+  });
+
+  it("buildClaimedOverridePayload rechaza evidencia que no use HTTPS", () => {
+    expect(() =>
+      buildClaimedOverridePayload({
+        applicantUid: "user-42",
+        reviewerUid: "admin-1",
+        serviceId: "svc-bar-1",
+        businessTaxId: "B07000000",
+        documentUrl: "http://drive.example.com/iae036.pdf",
+        verificationMethod: "official_document",
+      }),
+    ).toThrowError(OverrideGuardError);
   });
 
   it("getServiceOverrideFresh ignora la caché y reporta el fallo de lectura (INV-02 · GR-15)", async () => {
@@ -560,7 +594,7 @@ describe("Bloque vinculante · utilidades puras", () => {
     expect(fresh?.ownerUid).toBe("titular-real");
 
     fb.getDoc.mockRejectedValueOnce(new Error("permission-denied"));
-    expect(await getServiceOverrideFresh(dbLike as never, "slug-error")).toBeNull();
+    await expect(getServiceOverrideFresh(dbLike as never, "slug-error")).rejects.toThrow("permission-denied");
     expect(telemetry.reportClientFailure).toHaveBeenCalled();
   });
 
@@ -651,6 +685,21 @@ describe("Negocios publicados por clientes (buildServiceItemFromOverride & sincr
     expect(built?.socialLinks?.instagram).toBe("https://instagram.com/cafetramuntana");
     expect(built?.servicesProvided?.es).toEqual(["Desayunos", "Terraza"]);
     expect(built?.confidenceScore).toBe(85);
+  });
+
+  it("incluye evidencia en una ficha dinámica solo para sellos oficiales válidos", () => {
+    const built = buildServiceItemFromOverride("negocio-verificado", {
+      name: "Negocio verificado",
+      verified: true,
+      verificationStatus: "verified_official",
+      verificationMethod: "official_document",
+      documentUrl: "https://example.com/iae.pdf",
+      claimedByUid: "owner-1",
+    });
+
+    expect(built?.verified).toBe(true);
+    expect(built?.verificationMethod).toBe("official_document");
+    expect(built?.documentUrl).toBe("https://example.com/iae.pdf");
   });
 
   it("buildServiceItemFromOverride devuelve null si el override no tiene name", () => {

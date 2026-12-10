@@ -6,11 +6,11 @@ export const CLUB_TENIS_ANDRATX: ServiceItem = {
   name: "Club Tennis Andratx",
   category: "deportes-fitness",
   sectorId: "deportes-aire-libre",
-  subcategories: ["tennis","padel"],
+  subcategories: ["tennis", "padel"],
   zone: "calvia-andratx",
   address: "Carrer d'Aragó, 49, 07150 Andratx, Illes Balears",
   addressAccuracy: "verified_manual",
-  coordinates: {"lat":39.5768,"lng":2.4215},
+  coordinates: { lat: 39.5768, lng: 2.4215 },
   coordinatesAccuracy: "verified_manual",
   rating: 4.6,
   ratingSource: "verified_manual",
@@ -27,19 +27,19 @@ export const CLUB_TENIS_ANDRATX: ServiceItem = {
   email: "clubtenisandratx@gmail.com",
   website: "https://tenisandratx.wixsite.com/inicio",
   schedule: "Lunes a Viernes: 07:00 - 21:30 | Sábado: 08:30 - 14:00",
-  image: "/images/sports/club-tennis-andratx.jpg",
-  gallery: ["/images/sports/club-tennis-andratx.jpg", "/images/categories/deportes.jpg"],
+  image: "/images/sports/club-tenis-andratx.jpg",
+  gallery: ["/images/sports/club-tenis-andratx.jpg", "/images/categories/deportes.jpg"],
   shortDescription: {
-      "es": "Club de tenis federado en Andratx con pistas de tierra batida y resina, escuela de base y torneos.",
-      "en": "Federated tennis club in Andratx with clay and hard courts, youth coaching, and competitive events.",
-      "ca": "Club de tennis federat a Andratx amb pistes de terra batuda i resina, escola de base i tornejos.",
-      "de": "Föderierter Tennisclub in Andratx mit Sand- und Hartplätzen, Tennisschule und Turnieren."
+    es: "Club de tenis federado en Andratx con pistas de tierra batida y resina, escuela de base y torneos.",
+    en: "Federated tennis club in Andratx with clay and hard courts, youth coaching, and competitive events.",
+    ca: "Club de tennis federat a Andratx amb pistes de terra batuda i resina, escola de base i tornejos.",
+    de: "Föderierter Tennisclub in Andratx mit Sand- und Hartplätzen, Tennisschule und Turnieren.",
   },
   fullDescription: {
-      "es": "El Club Tennis Andratx es la entidad deportiva federada por la FTIB en el municipio de Andratx. Cuenta con pistas reglamentarias de tenis, escuela para niños y adultos impartida por técnicos certificados y organización de torneos de fin de semana en el suroeste de la isla.",
-      "en": "Club Tennis Andratx is the official FTIB-affiliated tennis club in Andratx. Providing maintained courts, certified professional coaching for all skill levels, and competitive regional matches.",
-      "ca": "El Club Tennis Andratx és el club federat de la FTIB a Andratx amb pistes de tennis, escola esportiva i competicions.",
-      "de": "Der Club Tennis Andratx bietet Tennisplätze, qualifizierte Trainer und Wettkämpfe im Südwesten Mallorcas."
+    es: "El Club Tennis Andratx es la entidad deportiva federada por la FTIB en el municipio de Andratx. Cuenta con pistas reglamentarias de tenis, escuela para niños y adultos impartida por técnicos certificados y organización de torneos de fin de semana en el suroeste de la isla.",
+    en: "Club Tennis Andratx is the official FTIB-affiliated tennis club in Andratx. Providing maintained courts, certified professional coaching for all skill levels, and competitive regional matches.",
+    ca: "El Club Tennis Andratx és el club federat de la FTIB a Andratx amb pistes de tennis, escola esportiva i competicions.",
+    de: "Der Club Tennis Andratx bietet Tennisplätze, qualifizierte Trainer und Wettkämpfe im Südwesten Mallorcas.",
   },
   highlights: {
     es: [

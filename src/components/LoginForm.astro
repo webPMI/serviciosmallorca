@@ -50,8 +50,10 @@ const { translations, registerUrl } = Astro.props;
       <div class="form-group">
         <div class="label-row">
           <label for="password" class="form-label">{translations["auth.login.password"]}</label>
-          <a href={`${registerUrl.replace("register", "forgot-password")}`} class="forgot-password"
-            >{translations["auth.login.forgotPassword"]}</a
+          <a
+            href={`${registerUrl.replace("register", "forgot-password")}`}
+            class="forgot-password"
+            data-auth-return-link>{translations["auth.login.forgotPassword"]}</a
           >
         </div>
         <div class="input-wrapper">
@@ -111,7 +113,7 @@ const { translations, registerUrl } = Astro.props;
       </button>
 
       <div class="auth-footer">
-        <a href={registerUrl} class="auth-link">
+        <a href={registerUrl} class="auth-link" data-auth-return-link>
           {translations["auth.login.noAccount"]}
           <strong>{translations["auth.login.registerLink"]}</strong>
         </a>
@@ -124,6 +126,12 @@ const { translations, registerUrl } = Astro.props;
   import { signInWithPopup, signInWithEmailAndPassword } from "firebase/auth";
   import { auth, googleProvider, db, isFirebaseAuthConfigured } from "../lib/firebase";
   import { createUserProfile, getUserProfile } from "../lib/userProfile";
+  import { preserveAuthReturnTo } from "../lib/claimNavigation";
+
+  const currentUrl = new URL(window.location.href);
+  document.querySelectorAll<HTMLAnchorElement>("[data-auth-return-link]").forEach((link) => {
+    link.href = preserveAuthReturnTo(link.href, currentUrl);
+  });
 
   const form = document.getElementById("login-form") as HTMLFormElement | null;
   const emailInput = document.getElementById("email") as HTMLInputElement | null;

@@ -24,12 +24,7 @@ const waUrl = formatWhatsAppLink(service.whatsapp, "Hola, he visto su servicio e
       <!-- WhatsApp button -->
       {
         waUrl && (
-          <a
-            href={waUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            class="btn btn-primary btn-full whatsapp-btn"
-          >
+          <a href={waUrl} target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-full whatsapp-btn">
             <span>💬</span>
             <span>{translations["services.whatsapp"]}</span>
           </a>
@@ -162,20 +157,36 @@ const waUrl = formatWhatsAppLink(service.whatsapp, "Hola, he visto su servicio e
         <div class="owner-box-header">
           <span class="owner-icon">🏢</span>
           <div>
-            <strong>¿Eres el titular de este negocio?</strong>
-            <p>Reclama la ficha gratis (0€) para editar horarios, fotos y acceder al Cuadro de Honor.</p>
+            <strong>
+              {
+                service.isClaimed && service.claimedByUid
+                  ? translations["services.claimedOwnerTitle"]
+                  : translations["services.claimOwnerHeading"]
+              }
+            </strong>
+            <p>
+              {
+                service.isClaimed && service.claimedByUid
+                  ? translations["services.claimedOwnerDescription"]
+                  : translations["services.claimOwnerPrompt"]
+              }
+            </p>
           </div>
         </div>
         <div class="business-owner-actions">
-          <button
-            type="button"
-            id="open-claim-modal-btn"
-            class="btn btn-sm btn-accent btn-full"
-            data-open-modal="claim-modal"
-            aria-haspopup="dialog"
-          >
-            ⚡ Reclamar Titularidad (0€)
-          </button>
+          {
+            !(service.isClaimed && service.claimedByUid) && (
+              <button
+                type="button"
+                id="open-claim-modal-btn"
+                class="btn btn-sm btn-accent btn-full"
+                data-open-modal="claim-modal"
+                aria-haspopup="dialog"
+              >
+                ⚡ {translations["services.claimOwnerButton"]}
+              </button>
+            )
+          }
           <a
             href={`${prefix}unete`}
             class="btn btn-sm btn-outline-secondary btn-full"

@@ -6,6 +6,7 @@ import ServiceImage from "./ServiceImage.astro";
 import LiveScheduleBadge from "./LiveScheduleBadge.astro";
 import FavoriteButton from "./FavoriteButton.astro";
 import { getSmartActionCta } from "../lib/smartCtaEngine";
+import { validateHttpsUrl } from "../lib/ownershipValidation";
 
 interface Props {
   service: ServiceItem;
@@ -25,6 +26,15 @@ const categoryName = category?.name[currentLocale] || service.category;
 const zoneName = zone?.name[currentLocale] || service.zone;
 const shortDesc = service.shortDescription[currentLocale] || service.shortDescription.en;
 const detailUrl = `${prefix}servicios/${service.slug}`;
+const hasVerifiedOwnershipSeal = Boolean(
+  service.isClaimed &&
+  service.claimedByUid &&
+  service.verified &&
+  service.verificationStatus === "verified_official" &&
+  service.verificationMethod &&
+  service.documentUrl &&
+  validateHttpsUrl(service.documentUrl).valid,
+);
 
 const smartCta = getSmartActionCta(
   service.category,
@@ -115,7 +125,7 @@ const smartCta = getSmartActionCta(
       {service.culturalIdentity === "british_oriented" && <span class="badge badge-community">🇬🇧 English</span>}
 
       {
-        service.isClaimed && service.claimedByUid ? (
+        hasVerifiedOwnershipSeal ? (
           <span
             class="badge badge-claimed-owner"
             title={

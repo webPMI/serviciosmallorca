@@ -38,14 +38,14 @@ No basta con definirlas como bindings de runtime del Worker: Vite necesita leerl
 
 ## 3. Flujos de Operaciones de Negocio (B2B)
 
-> ✅ **Flujo verificado y blindado (Fase 1, 2026-09-27).** Los 5 P0 de la auditoría están cerrados con cambio real + tests: el sello oficial solo lo emite el `admin` y exige método + documento https; la titularidad nunca se transfiere por accidente; los claims se deduplican (ID determinista + regla `!exists(...)`); y la aprobación es un único batch atómico (claim + `role` + `managedServices` + titularidad con evidencia). Evidencia y pendientes (merge SSR, vía B, i18n del panel): [`BUSINESS_OWNERSHIP_FLOW_REVIEW.md`](BUSINESS_OWNERSHIP_FLOW_REVIEW.md) §0. Invariantes: [`AGENTS.md`](AGENTS.md) § Bloque Vinculante.
+> ✅ **Flujo verificado y blindado (Fase 1, 2026-09-27; ajustes de fiabilidad 2026-12-10).** Los 5 P0 de la auditoría están cerrados con cambio real + tests: el sello oficial solo lo emite el `admin` y exige método + documento HTTPS; la titularidad nunca se transfiere por accidente; los claims se deduplican (ID determinista + regla `!exists(...)`); y la aprobación es un único batch atómico (claim + `role` + `managedServices` + titularidad con evidencia). Los fallos de lectura/escritura se registran y no se presentan como éxito ni como una lista vacía. Evidencia y pendientes: [`BUSINESS_OWNERSHIP_FLOW_REVIEW.md`](BUSINESS_OWNERSHIP_FLOW_REVIEW.md) §0. Invariantes: [`AGENTS.md`](AGENTS.md) § Bloque Vinculante.
 
 ### 3.1 Reclamación de Ficha Existente (_Service Claim_)
 
 1. El titular accede a su negocio en `/servicios/[slug]`.
-2. Pulsa **"Reclamar este negocio"** y completa el formulario con su CIF y teléfono de contacto.
-3. Se crea un documento en la colección `service_claims` con estado `pending`.
-4. El administrador revisa la acreditación desde `/dashboard` y pulsa **"Aprobar"**.
+2. Pulsa **"Reclamar este negocio"** y completa el formulario con CIF/NIF, teléfono y un enlace HTTPS al documento acreditativo. Si necesita iniciar sesión, vuelve a la ficha con la intención de reclamación conservada.
+3. Se crea un documento en la colección `service_claims` con estado `pending`; los errores de persistencia se notifican y no se presentan como éxito.
+4. El administrador revisa el documento y el CIF/NIF desde `/dashboard`; la aprobación se bloquea si falta evidencia HTTPS o método de acreditación.
 5. El sistema escala automáticamente el rol del usuario a **`manager`** y le asigna el servicio.
 
 ### 3.2 Solicitud de Baja / Supresión (_Right to Erasure - RGPD_)
@@ -68,7 +68,7 @@ Desplegadas en el proyecto oficial `serviciosmallorca`:
 
 - `users/{uid}`: Lectura propia o de administradores; modificación de rol reservada exclusivamente para `admin`.
 - `services/{serviceId}`: Lectura pública; escritura restringida a `admin` y `manager` titular.
-- `service_claims/{claimId}`: Creación por usuario autenticado; moderación solo por `admin`.
+- `service_claims/{claimId}`: Creación por usuario autenticado con CIF/NIF, documento HTTPS y método de acreditación; lectura propia o de `admin`, moderación solo por `admin`.
 - `service_submissions/{submissionId}`: Creación por usuario; moderación solo por `admin`.
 - `service_deletion_requests/{requestId}`: Creación por usuario; tramitación solo por `admin`.
 

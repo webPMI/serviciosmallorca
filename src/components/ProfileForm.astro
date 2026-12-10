@@ -229,6 +229,7 @@ const AVATAR_PRESETS = ["👤", "🚀", "⚡", "👑", "🦊", "🦉", "🎨", "
           data-label-claimed-rejected={translations["profile.claimedRejected"]}
           data-label-manage={translations["profile.goToManager"]}
           data-label-toast-approved={translations["profile.claimApprovedToast"]}
+          data-label-error={translations["profile.claimLoadError"]}
           data-prefix={prefix}
         >
           <div id="user-claims-timeline-list" class="user-claims-timeline-grid"></div>
@@ -487,7 +488,7 @@ const AVATAR_PRESETS = ["👤", "🚀", "⚡", "👑", "🦊", "🦉", "🎨", "
   import { auth, db } from "../lib/firebase";
   import { authStore } from "../lib/authStore";
   import { getUserProfile, updateUserProfile } from "../lib/userProfile";
-  import { getUserClaims } from "../lib/serviceActions";
+  import { getUserClaims, type ServiceClaim } from "../lib/serviceActions";
   import { toast } from "../lib/toast";
   import {
     CURRENT_LEGAL_VERSION,
@@ -898,11 +899,28 @@ const AVATAR_PRESETS = ["👤", "🚀", "⚡", "👑", "🦊", "🦉", "🎨", "
   }
 
   async function loadUserClaimsTimeline(uid: string) {
-    const claims = await getUserClaims(db, uid);
     const noBizBox = document.getElementById("no-business-box");
     const claimedBox = document.getElementById("claimed-business-box");
     const statusBadge = document.getElementById("business-status-badge");
     const timelineList = document.getElementById("user-claims-timeline-list");
+    let claims: ServiceClaim[];
+    try {
+      claims = await getUserClaims(db, uid);
+    } catch {
+      const message =
+        claimedBox?.dataset.labelError || "No se pudieron cargar tus solicitudes. Inténtalo de nuevo más tarde.";
+      if (noBizBox) noBizBox.style.display = "none";
+      if (claimedBox) claimedBox.style.display = "block";
+      if (timelineList) timelineList.textContent = message;
+      if (statusBadge) {
+        statusBadge.textContent = "⚠️";
+        statusBadge.title = message;
+        statusBadge.setAttribute("aria-label", message);
+        statusBadge.className = "badge badge-secondary";
+      }
+      toast.error(message);
+      return;
+    }
 
     if (claims.length > 0 && claimedBox) {
       if (noBizBox) noBizBox.style.display = "none";

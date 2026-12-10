@@ -73,6 +73,7 @@ import {
   getAllDeletionRequests,
   updateDeletionRequestStatus,
   createServiceReport,
+  getUserReports,
   getAllReports,
   updateReportStatus,
 } from "../../src/lib/serviceActions";
@@ -102,7 +103,10 @@ const claimFixture = {
   applicantName: "Ana Bonet",
   applicantEmail: "ana@example.com",
   applicantPhone: "+34600111222",
-  verificationProof: "https://drive.example.com/proof.pdf",
+  verificationProof: "B12345678",
+  businessTaxId: "B12345678",
+  documentUrl: "https://drive.example.com/proof.pdf",
+  verificationMethod: "official_document" as const,
 };
 
 import { resetRateLimitBuckets } from "../../src/lib/managerSecurityEngine";
@@ -185,10 +189,10 @@ describe("ServiceActions · Claims (reclamación de negocio)", () => {
     expect(claims.map((c) => c.id)).toEqual(["newest", "mid", "old", "orphan"]);
   });
 
-  it("getUserClaims devuelve la copia local y reporta el fallo a telemetría (GR-15)", async () => {
-    fb.getDocs.mockRejectedValue(new Error("offline"));
-    const claims = await getUserClaims(fakeDb, "any");
-    expect(claims).toEqual([]);
+  it("getUserClaims propaga el fallo de lectura en vez de aparentar una lista vacía (GR-15)", async () => {
+    const error = new Error("offline");
+    fb.getDocs.mockRejectedValue(error);
+    await expect(getUserClaims(fakeDb, "any")).rejects.toBe(error);
     expect(telemetry.reportClientFailure).toHaveBeenCalled();
   });
 
@@ -204,9 +208,22 @@ describe("ServiceActions · Claims (reclamación de negocio)", () => {
     expect(rows[0].applicantEmail).toBe("a@x.com");
   });
 
-  it("getAllClaims devuelve [] ante fallo", async () => {
-    fb.getDocs.mockRejectedValue(new Error("permission denied"));
-    expect(await getAllClaims(fakeDb)).toEqual([]);
+  it("getAllClaims propaga el fallo de lectura en vez de aparentar una lista vacía", async () => {
+    const error = new Error("permission denied");
+    fb.getDocs.mockRejectedValue(error);
+    await expect(getAllClaims(fakeDb)).rejects.toBe(error);
+    expect(telemetry.reportClientFailure).toHaveBeenCalled();
+  });
+
+  it("createServiceClaim propaga los fallos de escritura y los registra (GR-15)", async () => {
+    const error = new Error("write denied");
+    fb.setDoc.mockRejectedValueOnce(error);
+    await expect(createServiceClaim(fakeDb, claimFixture)).rejects.toBe(error);
+    expect(telemetry.reportClientFailure).toHaveBeenCalledWith(
+      "createServiceClaim/write",
+      error,
+      expect.objectContaining({ category: "DATABASE" }),
+    );
   });
 
   it("updateClaimStatus rechazado: solo toca la solicitud, con revisor y fecha (INV-03/INV-08)", async () => {
@@ -237,6 +254,23 @@ describe("ServiceActions · Claims (reclamación de negocio)", () => {
     expect(fb.batch.commit).not.toHaveBeenCalled();
   });
 
+  it("updateClaimStatus bloquea la aprobación si falta evidencia documental (INV-01)", async () => {
+    fb.getDoc.mockImplementation(async (ref: { name: string }) =>
+      ref.name === "service_claims"
+        ? existingDoc({ id: "claim-1", applicantUid: "user-42", serviceId: "svc-bar-1" })
+        : existingDoc({ role: "user" }),
+    );
+
+    await expect(
+      updateClaimStatus(fakeDb, "claim-1", "approved", {
+        applicantUid: "user-42",
+        serviceId: "svc-bar-1",
+        reviewerUid: "admin-1",
+      }),
+    ).rejects.toMatchObject({ code: "missing_evidence" });
+    expect(fb.batch.commit).not.toHaveBeenCalled();
+  });
+
   it("updateClaimStatus aprueba en un batch atómico: rol + negocio + titularidad sellada (INV-02/INV-03/INV-05)", async () => {
     fb.getDoc.mockImplementation(async (ref: { name: string }) =>
       ref.name === "service_claims"
@@ -245,8 +279,9 @@ describe("ServiceActions · Claims (reclamación de negocio)", () => {
             applicantUid: "user-42",
             serviceId: "svc-bar-1",
             serviceSlug: "bar-sant-any",
-            verificationProof: "https://drive.example.com/iae036.pdf",
+            verificationProof: "B07000000",
             businessTaxId: "B07000000",
+            documentUrl: "https://drive.example.com/iae036.pdf",
             verificationMethod: "official_document",
           })
         : existingDoc({ role: "user", managedServices: [] }),
@@ -298,7 +333,15 @@ describe("ServiceActions · Claims (reclamación de negocio)", () => {
   it("updateClaimStatus conserva el rol admin del solicitante (nunca degrada privilegios)", async () => {
     fb.getDoc.mockImplementation(async (ref: { name: string }) =>
       ref.name === "service_claims"
-        ? existingDoc({ id: "claim-1", applicantUid: "admin-9", serviceId: "svc-bar-1", serviceSlug: "bar-sant-any" })
+        ? existingDoc({
+            id: "claim-1",
+            applicantUid: "admin-9",
+            serviceId: "svc-bar-1",
+            serviceSlug: "bar-sant-any",
+            businessTaxId: "B07000000",
+            documentUrl: "https://drive.example.com/iae036.pdf",
+            verificationMethod: "official_document",
+          })
         : existingDoc({ role: "admin" }),
     );
 
@@ -314,7 +357,15 @@ describe("ServiceActions · Claims (reclamación de negocio)", () => {
   it("updateClaimStatus bloquea reasignar una ficha de otro titular (INV-02)", async () => {
     fb.getDoc.mockImplementation(async (ref: { name: string }) =>
       ref.name === "service_claims"
-        ? existingDoc({ id: "claim-1", applicantUid: "user-42", serviceId: "svc-bar-1", serviceSlug: "bar-sant-any" })
+        ? existingDoc({
+            id: "claim-1",
+            applicantUid: "user-42",
+            serviceId: "svc-bar-1",
+            serviceSlug: "bar-sant-any",
+            businessTaxId: "B07000000",
+            documentUrl: "https://drive.example.com/iae036.pdf",
+            verificationMethod: "official_document",
+          })
         : existingDoc({ role: "user" }),
     );
     overrides.getServiceOverrideFresh.mockResolvedValue({ ownerUid: "titular-real", claimedByUid: "titular-real" });
@@ -332,7 +383,15 @@ describe("ServiceActions · Claims (reclamación de negocio)", () => {
   it("updateClaimStatus propaga y reporta el fallo del batch: nunca éxito falso (GR-15)", async () => {
     fb.getDoc.mockImplementation(async (ref: { name: string }) =>
       ref.name === "service_claims"
-        ? existingDoc({ id: "claim-1", applicantUid: "user-42", serviceId: "svc-bar-1", serviceSlug: "bar-sant-any" })
+        ? existingDoc({
+            id: "claim-1",
+            applicantUid: "user-42",
+            serviceId: "svc-bar-1",
+            serviceSlug: "bar-sant-any",
+            businessTaxId: "B07000000",
+            documentUrl: "https://drive.example.com/iae036.pdf",
+            verificationMethod: "official_document",
+          })
         : existingDoc({ role: "user" }),
     );
     fb.batch.commit.mockRejectedValueOnce(new Error("network error"));
@@ -639,5 +698,56 @@ describe("ServiceActions · Submissions (motivo de rechazo y preservación de ro
     const overrideSetCall = batch.set.mock.calls.find(([r]) => r.name === "service_overrides");
     expect("phone" in (overrideSetCall?.[1] || {})).toBe(false);
     expect("website" in (overrideSetCall?.[1] || {})).toBe(false);
+  });
+
+  it("getUserReports devuelve los reportes del usuario ordenados por fecha descendente", async () => {
+    fb.getDocs.mockResolvedValueOnce(
+      snapOf([
+        {
+          id: "rep-old",
+          data: {
+            serviceId: "svc-1",
+            serviceName: "Negocio 1",
+            reporterUid: "user-42",
+            category: "horario_incorrecto",
+            description: "Abre a las 9",
+            status: "pending",
+            createdAt: { seconds: 1000 },
+          },
+        },
+        {
+          id: "rep-new",
+          data: {
+            serviceId: "svc-2",
+            serviceName: "Negocio 2",
+            reporterUid: "user-42",
+            category: "contacto_invalido",
+            description: "Teléfono nuevo",
+            status: "approved",
+            decisionNotes: "Corregido en ficha",
+            createdAt: { seconds: 2000 },
+          },
+        },
+      ]),
+    );
+
+    const list = await getUserReports(fakeDb, "user-42");
+    expect(list.map((r) => r.id)).toEqual(["rep-new", "rep-old"]);
+    expect(list[0].decisionNotes).toBe("Corregido en ficha");
+  });
+
+  it("updateReportStatus persiste reviewedBy, reviewedAt y decisionNotes al aprobar o rechazar", async () => {
+    await updateReportStatus(fakeDb, "rep-123", "approved", {
+      reviewerUid: "admin-9",
+      notes: "Horario actualizado correctamente",
+    });
+
+    expect(fb.updateDoc).toHaveBeenCalledTimes(1);
+    const [ref, payload] = fb.updateDoc.mock.calls[0];
+    expect(ref).toMatchObject({ kind: "doc", name: "service_reports", id: "rep-123" });
+    expect(payload.status).toBe("approved");
+    expect(payload.reviewedBy).toBe("admin-9");
+    expect(payload.decisionNotes).toBe("Horario actualizado correctamente");
+    expect(typeof payload.reviewedAt).toBe("string");
   });
 });

@@ -155,8 +155,23 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && request.resource.data.applicantUid == request.auth.uid
         && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasAll([
+          'serviceId', 'serviceName', 'applicantName', 'applicantEmail',
+          'applicantPhone', 'businessTaxId', 'verificationProof',
+          'documentUrl', 'verificationMethod'
+        ])
+        && withinLength(request.resource.data.serviceId, 200)
+        && withinLength(request.resource.data.serviceName, 200)
+        && withinLength(request.resource.data.applicantName, 100)
         && withinLength(request.resource.data.applicantEmail, 254)
+        && withinLength(request.resource.data.applicantPhone, 30)
+        && withinLength(request.resource.data.businessTaxId, 20)
         && withinLength(request.resource.data.verificationProof, 2000)
+        && withinLength(request.resource.data.documentUrl, 2000)
+        && request.resource.data.documentUrl.matches('https://.*')
+        && request.resource.data.verificationMethod in [
+          'official_document', 'corporate_email', 'phone_sms_otp', 'manual_notarial'
+        ]
         && !exists(/databases/$(database)/documents/service_claims/$(claimId));
       allow read: if isSignedIn() && (
         resource.data.applicantUid == request.auth.uid ||
