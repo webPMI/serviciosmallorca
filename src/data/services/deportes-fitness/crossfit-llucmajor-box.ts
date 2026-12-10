@@ -27,8 +27,8 @@ export const CROSSFIT_LLUCMAJOR_BOX: ServiceItem = {
   email: "crossfitllucmajor@gmail.com",
   website: "https://www.instagram.com/crossfitllucmajor",
   schedule: "Lunes a Viernes: 07:00 - 21:30 | Sábado: 08:30 - 14:00",
-  image: "/images/sports/crossfit-llucmajor-box.jpg",
-  gallery: ["/images/sports/crossfit-llucmajor-box.jpg", "/images/categories/deportes.jpg"],
+  image: "/images/sports/crossfit-llucmajor.jpg",
+  gallery: ["/images/sports/crossfit-llucmajor.jpg", "/images/categories/deportes.jpg"],
   shortDescription: {
     es: "Box oficial afiliado a CrossFit en Llucmajor con WODs diarios, halterofilia y primera clase de prueba.",
     en: "Official CrossFit affiliate in Llucmajor with daily WODs, weightlifting, and trial session.",

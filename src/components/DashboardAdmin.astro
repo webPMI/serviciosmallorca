@@ -453,34 +453,13 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
         <button type="button" id="refresh-users-btn" class="btn btn-secondary btn-sm"> 🔄 Actualizar Usuarios </button>
       </div>
 
-      <div id="users-activity-summary" class="stats-grid" style="margin-bottom: 1rem;">
-        <article class="stat-card card">
-          <div class="stat-value" id="users-total-count">-</div>
-          <div class="stat-label">Usuarios Registrados</div>
-        </article>
-        <article class="stat-card card">
-          <div class="stat-value" id="users-active-contributors">-</div>
-          <div class="stat-label">Colaboradores Activos</div>
-        </article>
-        <article class="stat-card card">
-          <div class="stat-value" id="users-total-contributions">-</div>
-          <div class="stat-label">Aportes (Reportes, Reclamaciones, Altas)</div>
-        </article>
-      </div>
-
-      <div class="users-filter-bar" style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+      <div class="users-filter-bar">
         <input
           type="text"
           id="user-search-input"
           class="input-field"
-          style="flex: 1; min-width: 220px;"
           placeholder="Buscar usuario por nombre o correo electrónico..."
         />
-        <select id="user-activity-sort" class="input-field" style="width: auto; min-width: 220px;">
-          <option value="most_active">🔥 Ordenar: Más activos primero</option>
-          <option value="default">👥 Ordenar: Por defecto</option>
-          <option value="only_active">⭐ Filtrar: Solo con actividad</option>
-        </select>
       </div>
 
       <div id="admin-users-list" class="users-table-wrap">
@@ -2088,11 +2067,6 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
             const uid = btn.getAttribute("data-uid")!;
             const serviceId = btn.getAttribute("data-service-id") || "";
             const serviceSlug = SERVICES.find((s) => s.id === serviceId || s.slug === serviceId)?.slug;
-            const approvalNote = window.prompt(
-              "Nota de aprobación para el solicitante (opcional, visible en su panel):",
-              "Titularidad verificada correctamente. Ya puedes gestionar la ficha.",
-            );
-            if (approvalNote === null) return;
             btn.setAttribute("disabled", "true");
             btn.textContent = "⏳ Verificando y asignando mando...";
             try {
@@ -2101,7 +2075,6 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
                 serviceId,
                 serviceSlug,
                 reviewerUid: authStore.getState().user?.uid ?? "",
-                notes: approvalNote.trim() || undefined,
               });
               await loadAdminData();
             } catch (err: any) {
@@ -2390,96 +2363,45 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
         };
 
         reportsContainer.innerHTML = reports
-          .map((r) => {
-            const badgeClass =
-              r.status === "approved" || r.status === "processed"
-                ? "badge-primary"
-                : r.status === "pending"
-                  ? "badge-accent"
-                  : "badge-secondary";
-            const statusText =
-              r.status === "approved"
-                ? "APROBADO"
-                : r.status === "processed"
-                  ? "RESUELTO"
-                  : r.status === "rejected"
-                    ? "RECHAZADO"
-                    : "PENDIENTE";
-            return `
+          .map(
+            (r) => `
           <div class="moderation-item-card" data-status="${escapeHtml(r.status || "pending")}" data-report-id="${escapeHtml(r.id)}">
             <div class="item-header">
               <span class="item-title">${categoryLabels[r.category] || "🚩 Reporte"} — ${escapeHtml(r.serviceName)}</span>
-              <span class="badge ${badgeClass}">${statusText}</span>
+              <span class="badge ${r.status === "pending" ? "badge-accent" : "badge-secondary"}">${escapeHtml(r.status.toUpperCase())}</span>
             </div>
             <div class="item-meta">
               <span>👤 Reportero: ${escapeHtml(r.reporterEmail || "Anónimo / Comunidad")}</span>
-              <span>🆔 Ficha: <code>${escapeHtml(r.serviceId)}</code></span>
               <span>📅 ${escapeHtml(formatCreatedAt(r.createdAt))}</span>
             </div>
             <div class="item-proof">
               <strong>Detalle:</strong> ${escapeHtml(r.description)}
             </div>
             ${
-              r.decisionNotes
-                ? `<div class="item-proof" style="margin-top: 0.4rem;"><strong>Mensaje de resolución:</strong> ${escapeHtml(r.decisionNotes)}</div>`
-                : ""
-            }
-            ${
               r.status === "pending"
                 ? `
-              <div class="actions-flex" style="margin-top: 0.75rem;">
-                <button type="button" class="btn btn-primary btn-sm approve-report-btn" data-id="${escapeHtml(r.id)}">✓ Aprobar y aplicar</button>
-                <button type="button" class="btn btn-secondary btn-sm reject-report-btn" data-id="${escapeHtml(r.id)}">✕ Rechazar</button>
+              <div class="actions-flex">
+                <button type="button" class="btn btn-primary btn-sm resolve-report-btn" data-id="${escapeHtml(r.id)}">✓ Marcar como Resuelto</button>
               </div>
             `
                 : ""
             }
           </div>
-        `;
-          })
+        `,
+          )
           .join("");
 
-        reportsContainer.querySelectorAll(".approve-report-btn").forEach((btn) => {
+        reportsContainer.querySelectorAll(".resolve-report-btn").forEach((btn) => {
           btn.addEventListener("click", async () => {
             const id = btn.getAttribute("data-id")!;
-            const note = window.prompt(
-              "Mensaje para el usuario que reportó el error (opcional):",
-              "Gracias por tu aviso. Hemos revisado y actualizado la información de la ficha.",
-            );
-            if (note === null) return;
-            const originalText = btn.textContent || "✓ Aprobar y aplicar";
+            const originalText = btn.textContent || "✓ Marcar como Resuelto";
             btn.setAttribute("disabled", "true");
-            btn.textContent = "⏳ Aprobando...";
+            btn.textContent = "⏳ Resolviendo...";
             try {
-              await updateReportStatus(db, id, "approved", {
-                reviewerUid: authStore.getState().user?.uid ?? "",
-                notes: note.trim() || undefined,
-              });
+              await updateReportStatus(db, id, "processed");
               await loadAdminData();
             } catch (err: any) {
-              alert("Error al aprobar reporte: " + (err?.message || err));
-              btn.removeAttribute("disabled");
-              btn.textContent = originalText;
-            }
-          });
-        });
-
-        reportsContainer.querySelectorAll(".reject-report-btn").forEach((btn) => {
-          btn.addEventListener("click", async () => {
-            const id = btn.getAttribute("data-id")!;
-            const note = window.prompt("Motivo del rechazo (visible para el usuario):", "");
-            if (note === null) return;
-            const originalText = btn.textContent || "✕ Rechazar";
-            btn.setAttribute("disabled", "true");
-            btn.textContent = "⏳ Rechazando...";
-            try {
-              await updateReportStatus(db, id, "rejected", {
-                reviewerUid: authStore.getState().user?.uid ?? "",
-                notes: note.trim() || undefined,
-              });
-              await loadAdminData();
-            } catch (err: any) {
-              alert("Error al rechazar reporte: " + (err?.message || err));
+              alert("Error al resolver reporte: " + (err?.message || err));
               btn.removeAttribute("disabled");
               btn.textContent = originalText;
             }
@@ -2883,79 +2805,9 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
   }
 
   // ---------------------------------------------------------------------------
-  // Load Users List & User Activity Tracking (Tab 2)
+  // Load Users List (Tab 2)
   // ---------------------------------------------------------------------------
-  interface UserActivityStats {
-    claims: number;
-    approvedClaims: number;
-    reports: number;
-    approvedReports: number;
-    submissions: number;
-    deletions: number;
-    total: number;
-  }
-
   let allUsersCache: Awaited<ReturnType<typeof getAllUsers>> = [];
-  let userActivityMap = new Map<string, UserActivityStats>();
-
-  function buildUserActivityMap(
-    claimsList: Awaited<ReturnType<typeof getAllClaims>>,
-    subsList: Awaited<ReturnType<typeof getAllSubmissions>>,
-    delsList: Awaited<ReturnType<typeof getAllDeletionRequests>>,
-    reportsList: Awaited<ReturnType<typeof getAllReports>>,
-  ) {
-    const map = new Map<string, UserActivityStats>();
-    const ensure = (uid?: string) => {
-      if (!uid || uid === "anonymous") return null;
-      let entry = map.get(uid);
-      if (!entry) {
-        entry = {
-          claims: 0,
-          approvedClaims: 0,
-          reports: 0,
-          approvedReports: 0,
-          submissions: 0,
-          deletions: 0,
-          total: 0,
-        };
-        map.set(uid, entry);
-      }
-      return entry;
-    };
-
-    for (const c of claimsList) {
-      const s = ensure(c.applicantUid);
-      if (s) {
-        s.claims++;
-        if (c.status === "approved") s.approvedClaims++;
-        s.total++;
-      }
-    }
-    for (const r of reportsList) {
-      const s = ensure(r.reporterUid);
-      if (s) {
-        s.reports++;
-        if (r.status === "approved" || r.status === "processed") s.approvedReports++;
-        s.total++;
-      }
-    }
-    for (const sub of subsList) {
-      const s = ensure(sub.applicantUid);
-      if (s) {
-        s.submissions++;
-        s.total++;
-      }
-    }
-    for (const d of delsList) {
-      const s = ensure(d.applicantUid);
-      if (s) {
-        s.deletions++;
-        s.total++;
-      }
-    }
-
-    userActivityMap = map;
-  }
 
   function renderUsersList(filteredUsers: typeof allUsersCache) {
     const usersContainer = document.getElementById("admin-users-list");
@@ -2967,29 +2819,8 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
     }
 
     usersContainer.innerHTML = filteredUsers
-      .map((u) => {
-        const stats = userActivityMap.get(u.uid) || {
-          claims: 0,
-          approvedClaims: 0,
-          reports: 0,
-          approvedReports: 0,
-          submissions: 0,
-          deletions: 0,
-          total: 0,
-        };
-        const isTopContributor = stats.total >= 3 || stats.approvedReports >= 1;
-        const activityChips =
-          stats.total > 0
-            ? `<div style="display:flex; flex-wrap:wrap; gap:0.35rem; margin-top:0.35rem;">
-                ${isTopContributor ? `<span class="badge badge-primary" style="font-size:0.68rem;">⭐ Colaborador Destacado (${stats.total})</span>` : ""}
-                ${stats.reports > 0 ? `<span class="badge badge-accent" style="font-size:0.68rem;">🚩 ${stats.reports} reporte${stats.reports > 1 ? "s" : ""}${stats.approvedReports > 0 ? ` (${stats.approvedReports} aprob.)` : ""}</span>` : ""}
-                ${stats.claims > 0 ? `<span class="badge badge-secondary" style="font-size:0.68rem;">🏢 ${stats.claims} reclamación${stats.claims > 1 ? "es" : ""}</span>` : ""}
-                ${stats.submissions > 0 ? `<span class="badge badge-secondary" style="font-size:0.68rem;">📝 ${stats.submissions} alta${stats.submissions > 1 ? "s" : ""}</span>` : ""}
-                ${stats.deletions > 0 ? `<span class="badge badge-secondary" style="font-size:0.68rem;">🗑️ ${stats.deletions} baja${stats.deletions > 1 ? "s" : ""}</span>` : ""}
-              </div>`
-            : `<div style="font-size:0.72rem; color:var(--color-text-muted); margin-top:0.25rem;">Sin aportes registrados aún</div>`;
-
-        return `
+      .map(
+        (u) => `
       <div class="user-row-card" data-user-uid="${escapeHtml(u.uid)}">
         <div class="user-info-group">
           <div class="user-avatar-circle">
@@ -2998,7 +2829,6 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
           <div class="user-details">
             <span class="user-name">${escapeHtml(u.displayName || "Usuario sin nombre")}</span>
             <span class="user-email">${escapeHtml(u.email)}</span>
-            ${activityChips}
           </div>
         </div>
         <div class="user-actions-group">
@@ -3016,8 +2846,8 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
           </button>
         </div>
       </div>
-    `;
-      })
+    `,
+      )
       .join("");
 
     // Attach role change listeners
@@ -3055,28 +2885,17 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
 
   function applyUserSearchFilter() {
     const searchInput = document.getElementById("user-search-input") as HTMLInputElement | null;
-    const sortSelect = document.getElementById("user-activity-sort") as HTMLSelectElement | null;
     const query = searchInput?.value.toLowerCase().trim() || "";
-    const sortMode = sortSelect?.value || "most_active";
-
-    let filtered = allUsersCache.filter(
+    if (!query) {
+      renderUsersList(allUsersCache);
+      return;
+    }
+    const filtered = allUsersCache.filter(
       (u) =>
-        !query ||
         u.displayName?.toLowerCase().includes(query) ||
         u.email?.toLowerCase().includes(query) ||
         u.role?.toLowerCase().includes(query),
     );
-
-    if (sortMode === "only_active") {
-      filtered = filtered.filter((u) => (userActivityMap.get(u.uid)?.total || 0) > 0);
-    }
-
-    if (sortMode === "most_active" || sortMode === "only_active") {
-      filtered = [...filtered].sort(
-        (a, b) => (userActivityMap.get(b.uid)?.total || 0) - (userActivityMap.get(a.uid)?.total || 0),
-      );
-    }
-
     renderUsersList(filtered);
   }
 
@@ -3085,25 +2904,7 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
     if (!usersContainer) return;
 
     try {
-      const [users, claimsList, subsList, delsList, reportsList] = await Promise.all([
-        getAllUsers(db),
-        getAllClaims(db),
-        getAllSubmissions(db),
-        getAllDeletionRequests(db),
-        getAllReports(db),
-      ]);
-      allUsersCache = users;
-      buildUserActivityMap(claimsList, subsList, delsList, reportsList);
-
-      const totalEl = document.getElementById("users-total-count");
-      const activeEl = document.getElementById("users-active-contributors");
-      const contribsEl = document.getElementById("users-total-contributions");
-      const activeContributors = Array.from(userActivityMap.values()).filter((v) => v.total > 0).length;
-      const totalContributions = Array.from(userActivityMap.values()).reduce((sum, v) => sum + v.total, 0);
-      if (totalEl) totalEl.textContent = String(users.length);
-      if (activeEl) activeEl.textContent = String(activeContributors);
-      if (contribsEl) contribsEl.textContent = String(totalContributions);
-
+      allUsersCache = await getAllUsers(db);
       if (allUsersCache.length === 0) {
         usersContainer.innerHTML =
           '<p class="text-muted empty-state">No hay usuarios registrados en la base de datos.</p>';
@@ -3116,7 +2917,6 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
   }
 
   document.getElementById("user-search-input")?.addEventListener("input", applyUserSearchFilter);
-  document.getElementById("user-activity-sort")?.addEventListener("change", applyUserSearchFilter);
   document.getElementById("refresh-users-btn")?.addEventListener("click", loadUsersList);
   document.getElementById("refresh-moderation-btn")?.addEventListener("click", loadAdminData);
   document.getElementById("refresh-payments-btn")?.addEventListener("click", loadHonorPayments);

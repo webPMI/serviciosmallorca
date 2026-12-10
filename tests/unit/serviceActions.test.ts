@@ -73,7 +73,6 @@ import {
   getAllDeletionRequests,
   updateDeletionRequestStatus,
   createServiceReport,
-  getUserReports,
   getAllReports,
   updateReportStatus,
 } from "../../src/lib/serviceActions";
@@ -698,56 +697,5 @@ describe("ServiceActions · Submissions (motivo de rechazo y preservación de ro
     const overrideSetCall = batch.set.mock.calls.find(([r]) => r.name === "service_overrides");
     expect("phone" in (overrideSetCall?.[1] || {})).toBe(false);
     expect("website" in (overrideSetCall?.[1] || {})).toBe(false);
-  });
-
-  it("getUserReports devuelve los reportes del usuario ordenados por fecha descendente", async () => {
-    fb.getDocs.mockResolvedValueOnce(
-      snapOf([
-        {
-          id: "rep-old",
-          data: {
-            serviceId: "svc-1",
-            serviceName: "Negocio 1",
-            reporterUid: "user-42",
-            category: "horario_incorrecto",
-            description: "Abre a las 9",
-            status: "pending",
-            createdAt: { seconds: 1000 },
-          },
-        },
-        {
-          id: "rep-new",
-          data: {
-            serviceId: "svc-2",
-            serviceName: "Negocio 2",
-            reporterUid: "user-42",
-            category: "contacto_invalido",
-            description: "Teléfono nuevo",
-            status: "approved",
-            decisionNotes: "Corregido en ficha",
-            createdAt: { seconds: 2000 },
-          },
-        },
-      ]),
-    );
-
-    const list = await getUserReports(fakeDb, "user-42");
-    expect(list.map((r) => r.id)).toEqual(["rep-new", "rep-old"]);
-    expect(list[0].decisionNotes).toBe("Corregido en ficha");
-  });
-
-  it("updateReportStatus persiste reviewedBy, reviewedAt y decisionNotes al aprobar o rechazar", async () => {
-    await updateReportStatus(fakeDb, "rep-123", "approved", {
-      reviewerUid: "admin-9",
-      notes: "Horario actualizado correctamente",
-    });
-
-    expect(fb.updateDoc).toHaveBeenCalledTimes(1);
-    const [ref, payload] = fb.updateDoc.mock.calls[0];
-    expect(ref).toMatchObject({ kind: "doc", name: "service_reports", id: "rep-123" });
-    expect(payload.status).toBe("approved");
-    expect(payload.reviewedBy).toBe("admin-9");
-    expect(payload.decisionNotes).toBe("Horario actualizado correctamente");
-    expect(typeof payload.reviewedAt).toBe("string");
   });
 });

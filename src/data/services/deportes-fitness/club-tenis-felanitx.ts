@@ -27,8 +27,8 @@ export const CLUB_TENIS_FELANITX: ServiceItem = {
   email: "ctennisfelanitx@gmail.com",
   website: "https://felanitx.org",
   schedule: "Lunes a Viernes: 07:00 - 21:30 | Sábado: 08:30 - 14:00",
-  image: "/images/sports/club-tenis-felanitx.jpg",
-  gallery: ["/images/sports/club-tenis-felanitx.jpg", "/images/categories/deportes.jpg"],
+  image: "/images/sports/club-tennis-felanitx.jpg",
+  gallery: ["/images/sports/club-tennis-felanitx.jpg", "/images/categories/deportes.jpg"],
   shortDescription: {
     es: "Instalaciones de tenis y pádel federadas en el complejo deportivo municipal Guillem Timoner de Felanitx.",
     en: "Federated tennis and padel facilities in the municipal Guillem Timoner sports complex in Felanitx.",

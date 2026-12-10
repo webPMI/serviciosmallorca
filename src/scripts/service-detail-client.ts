@@ -1,4 +1,4 @@
-import { db } from "../lib/firebase";
+import { auth, db } from "../lib/firebase";
 import {
   createServiceClaim,
   createServiceDeletionRequest,
@@ -7,7 +7,7 @@ import {
   type ReportCategory,
 } from "../lib/serviceActions";
 import { authStore } from "../lib/authStore";
-import { buildIntentLoginHref, type ServiceAuthIntent } from "../lib/claimNavigation";
+import { buildIntentLoginHref } from "../lib/claimNavigation";
 import { getServiceOverride, mergeServiceWithOverride } from "../lib/serviceOverrides";
 import { checkRateLimit } from "../lib/managerSecurityEngine";
 import { reportClientFailure } from "../lib/clientTelemetry";
@@ -31,6 +31,13 @@ interface OverlaySnapshotLabels {
   claimRateLimited?: string;
   claimMissingEvidence?: string;
   claimSubmissionFailed?: string;
+  claimInvalidName?: string;
+  claimInvalidEmail?: string;
+  claimInvalidPhone?: string;
+  claimInvalidTaxId?: string;
+  claimInvalidDocument?: string;
+  claimInvalidContact?: string;
+  claimInvalidEvidence?: string;
   ownerVerifiedTitle?: string;
   ownerVerifiedDescription?: string;
   ownerClaimedTitle?: string;
@@ -92,9 +99,9 @@ function waitForAuthUser(): Promise<ReturnType<typeof authStore.getState>["user"
   });
 }
 
-function redirectToServiceLogin(intent: ServiceAuthIntent = "claim"): void {
+function redirectToServiceLogin(): void {
   const locale = currentLocaleKey();
-  const loginUrl = buildIntentLoginHref(new URL(window.location.href), `/${locale}/login`, intent);
+  const loginUrl = buildIntentLoginHref(new URL(window.location.href), `/${locale}/login`, "claim");
   window.location.assign(loginUrl);
 }
 
@@ -165,60 +172,27 @@ export function initServiceDetailClient() {
     });
   }
 
-  function setReportStep(step: 1 | 2) {
-    document.querySelectorAll<HTMLElement>("[data-report-step]").forEach((pane) => {
-      pane.style.display = Number(pane.dataset.reportStep) === step ? "block" : "none";
-    });
-    document.querySelectorAll<HTMLElement>("[data-report-step-indicator]").forEach((pill) => {
-      const idx = Number(pill.dataset.reportStepIndicator);
-      pill.classList.toggle("is-active", idx === step);
-      pill.classList.toggle("is-done", idx < step);
-    });
-  }
-
-  async function openProtectedModal(modalId: "claim-modal" | "report-modal" | "delete-modal") {
-    const targetModal = document.getElementById(modalId);
+  async function openClaimModal() {
+    const targetModal = claimModal;
     if (!targetModal) return;
 
-    const intent: ServiceAuthIntent =
-      modalId === "claim-modal" ? "claim" : modalId === "report-modal" ? "report" : "delete";
     const user = await waitForAuthUser();
     if (!user) {
-      redirectToServiceLogin(intent);
+      redirectToServiceLogin();
       return;
     }
 
     targetModal.style.display = "flex";
+    setClaimStep(1);
+    const alertError = document.getElementById("claim-alert-error");
+    const alertSuccess = document.getElementById("claim-alert-success");
+    if (alertError) alertError.style.display = "none";
+    if (alertSuccess) alertSuccess.style.display = "none";
 
-    if (modalId === "claim-modal") {
-      setClaimStep(1);
-      const alertError = document.getElementById("claim-alert-error");
-      const alertSuccess = document.getElementById("claim-alert-success");
-      if (alertError) alertError.style.display = "none";
-      if (alertSuccess) alertSuccess.style.display = "none";
-
-      const emailInput = document.getElementById("claim-email") as HTMLInputElement;
-      const nameInput = document.getElementById("claim-name") as HTMLInputElement;
-      if (emailInput && !emailInput.value) emailInput.value = user.email || "";
-      if (nameInput && !nameInput.value) nameInput.value = user.displayName || "";
-    } else if (modalId === "report-modal") {
-      setReportStep(1);
-      const alertError = document.getElementById("report-alert-error");
-      const alertSuccess = document.getElementById("report-alert-success");
-      if (alertError) alertError.style.display = "none";
-      if (alertSuccess) alertSuccess.style.display = "none";
-
-      const emailInput = document.getElementById("report-email") as HTMLInputElement;
-      if (emailInput && !emailInput.value) emailInput.value = user.email || "";
-    } else if (modalId === "delete-modal") {
-      const alertError = document.getElementById("delete-alert-error");
-      const alertSuccess = document.getElementById("delete-alert-success");
-      if (alertError) alertError.style.display = "none";
-      if (alertSuccess) alertSuccess.style.display = "none";
-
-      const emailInput = document.getElementById("delete-email") as HTMLInputElement;
-      if (emailInput && !emailInput.value) emailInput.value = user.email || "";
-    }
+    const emailInput = document.getElementById("claim-email") as HTMLInputElement;
+    const nameInput = document.getElementById("claim-name") as HTMLInputElement;
+    if (emailInput && !emailInput.value) emailInput.value = user.email || "";
+    if (nameInput && !nameInput.value) nameInput.value = user.displayName || "";
   }
 
   // CORRECCIÓN CRÍTICA #1: Consolidar event listeners duplicados en un solo bloque
@@ -227,16 +201,26 @@ export function initServiceDetailClient() {
     btn.addEventListener("click", async () => {
       const modalId = btn.getAttribute("data-open-modal");
       if (!modalId) return;
-      if (modalId === "claim-modal" || modalId === "report-modal" || modalId === "delete-modal") {
-        await openProtectedModal(modalId);
+      if (modalId === "claim-modal") {
+        await openClaimModal();
         return;
       }
       const targetModal = document.getElementById(modalId);
-      if (targetModal) targetModal.style.display = "flex";
+      if (!targetModal) return;
+      targetModal.style.display = "flex";
+
+      const user = auth.currentUser;
+      if (modalId === "report-modal") {
+        const emailInput = document.getElementById("report-email") as HTMLInputElement;
+        if (user && emailInput && !emailInput.value) emailInput.value = user.email || "";
+      } else if (modalId === "delete-modal") {
+        const emailInput = document.getElementById("delete-email") as HTMLInputElement;
+        if (user && emailInput && !emailInput.value) emailInput.value = user.email || "";
+      }
     });
   });
 
-  // Close modals via button, backdrop click, or Escape key
+  // Close modals
   document.querySelectorAll("[data-close-modal]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const modalId = btn.getAttribute("data-close-modal");
@@ -247,22 +231,6 @@ export function initServiceDetailClient() {
     });
   });
 
-  [claimModal, deleteModal, reportModal, shareModal].forEach((overlay) => {
-    overlay?.addEventListener("click", (e) => {
-      if (e.target === overlay) overlay.style.display = "none";
-    });
-  });
-
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      [claimModal, deleteModal, reportModal, shareModal].forEach((overlay) => {
-        if (overlay && overlay.style.display !== "none") {
-          overlay.style.display = "none";
-        }
-      });
-    }
-  });
-
   // Stepper navigation for Claim Modal
   document.getElementById("claim-next-step-1")?.addEventListener("click", () => {
     const alertError = document.getElementById("claim-alert-error");
@@ -271,18 +239,25 @@ export function initServiceDetailClient() {
     const name = sanitizeText((document.getElementById("claim-name") as HTMLInputElement).value, 100);
     const email = sanitizeText((document.getElementById("claim-email") as HTMLInputElement).value, 120).toLowerCase();
     const phone = sanitizeText((document.getElementById("claim-phone") as HTMLInputElement).value, 30);
+    const labels = overlayLabels();
 
     try {
-      if (name.length < 2) throw new ClaimInputError("El nombre debe tener al menos 2 caracteres.");
+      if (name.length < 2)
+        throw new ClaimInputError(labels.claimInvalidName || "El nombre debe tener al menos 2 caracteres.");
       const emailCheck = validateEmailInput(email);
-      if (!emailCheck.valid) throw new ClaimInputError(emailCheck.error || "El correo electrónico no es válido.");
+      if (!emailCheck.valid)
+        throw new ClaimInputError(
+          labels.claimInvalidEmail || emailCheck.error || "El correo electrónico no es válido.",
+        );
       const phoneCheck = validatePhoneInput(phone);
       if (!phoneCheck.valid)
-        throw new ClaimInputError(phoneCheck.error || "El teléfono debe tener al menos 9 dígitos.");
+        throw new ClaimInputError(
+          labels.claimInvalidPhone || phoneCheck.error || "El teléfono debe tener al menos 9 dígitos.",
+        );
       setClaimStep(2);
     } catch (err: any) {
       if (alertError) {
-        alertError.textContent = err?.message || "Revisa los datos de contacto.";
+        alertError.textContent = err?.message || labels.claimInvalidContact || "Revisa los datos de contacto.";
         alertError.style.display = "block";
       }
     }
@@ -303,16 +278,20 @@ export function initServiceDetailClient() {
       20,
     ).toUpperCase();
     const documentUrl = sanitizeText((document.getElementById("claim-document-url") as HTMLInputElement).value, 255);
+    const labels = overlayLabels();
 
     try {
       const taxIdCheck = validateTaxIdOrDocument(businessTaxId);
       if (!taxIdCheck.valid || taxIdCheck.isUrl) {
-        throw new ClaimInputError(taxIdCheck.error || "Indica un CIF/NIF válido.");
+        throw new ClaimInputError(labels.claimInvalidTaxId || taxIdCheck.error || "Indica un CIF/NIF válido.");
       }
       const documentCheck = validateHttpsUrl(documentUrl);
       if (!documentCheck.valid) {
         throw new ClaimInputError(
-          documentCheck.error || overlayLabels().claimMissingEvidence || "Indica una URL HTTPS válida.",
+          labels.claimInvalidDocument ||
+            documentCheck.error ||
+            labels.claimMissingEvidence ||
+            "Indica una URL HTTPS válida.",
         );
       }
 
@@ -334,7 +313,7 @@ export function initServiceDetailClient() {
       setClaimStep(3);
     } catch (err: any) {
       if (alertError) {
-        alertError.textContent = err?.message || "Revisa la documentación acreditativa.";
+        alertError.textContent = err?.message || labels.claimInvalidEvidence || "Revisa la documentación acreditativa.";
         alertError.style.display = "block";
       }
     }
@@ -344,20 +323,6 @@ export function initServiceDetailClient() {
     const alertError = document.getElementById("claim-alert-error");
     if (alertError) alertError.style.display = "none";
     setClaimStep(2);
-  });
-
-  // Stepper navigation for Report Modal
-  document.getElementById("report-next-step-1")?.addEventListener("click", () => {
-    const alertError = document.getElementById("report-alert-error");
-    if (alertError) alertError.style.display = "none";
-    setReportStep(2);
-    document.getElementById("report-description")?.focus();
-  });
-
-  document.getElementById("report-prev-step-2")?.addEventListener("click", () => {
-    const alertError = document.getElementById("report-alert-error");
-    if (alertError) alertError.style.display = "none";
-    setReportStep(1);
   });
 
   // Handle Claim Submission
@@ -378,10 +343,11 @@ export function initServiceDetailClient() {
       const user = await waitForAuthUser();
       if (!user) {
         if (submitBtn) submitBtn.disabled = false;
-        redirectToServiceLogin("claim");
+        redirectToServiceLogin();
         return;
       }
 
+      const labels = overlayLabels();
       try {
         // CORRECCIÓN MEDIA #2: Verificar que db está inicializado
         if (!db) {
@@ -408,23 +374,29 @@ export function initServiceDetailClient() {
         );
 
         if (name.length < 2) {
-          throw new ClaimInputError("El nombre debe tener al menos 2 caracteres");
+          throw new ClaimInputError(labels.claimInvalidName || "El nombre debe tener al menos 2 caracteres");
         }
         const emailCheck = validateEmailInput(email);
         if (!emailCheck.valid) {
-          throw new ClaimInputError(emailCheck.error || "El correo electrónico no es válido");
+          throw new ClaimInputError(
+            labels.claimInvalidEmail || emailCheck.error || "El correo electrónico no es válido",
+          );
         }
         const phoneCheck = validatePhoneInput(phone);
         if (!phoneCheck.valid) {
-          throw new ClaimInputError(phoneCheck.error || "El teléfono debe tener al menos 9 caracteres");
+          throw new ClaimInputError(
+            labels.claimInvalidPhone || phoneCheck.error || "El teléfono debe tener al menos 9 caracteres",
+          );
         }
         const taxIdCheck = validateTaxIdOrDocument(businessTaxId);
         if (!taxIdCheck.valid || taxIdCheck.isUrl) {
-          throw new ClaimInputError(taxIdCheck.error || "Indica un CIF/NIF válido.");
+          throw new ClaimInputError(labels.claimInvalidTaxId || taxIdCheck.error || "Indica un CIF/NIF válido.");
         }
         const documentCheck = validateHttpsUrl(documentUrl);
         if (!documentCheck.valid) {
-          throw new ClaimInputError(documentCheck.error || overlayLabels().claimMissingEvidence || "");
+          throw new ClaimInputError(
+            labels.claimInvalidDocument || documentCheck.error || labels.claimMissingEvidence || "",
+          );
         }
 
         // INV-04: ID determinista → una única reclamación por usuario y negocio (inmune a dobles clics)
@@ -464,8 +436,7 @@ export function initServiceDetailClient() {
           resource: window.location.pathname.split("/").filter(Boolean).pop(),
         });
 
-        let errorMessage = overlayLabels().claimSubmissionFailed || "No se pudo guardar la solicitud.";
-        const labels = overlayLabels();
+        let errorMessage = labels.claimSubmissionFailed || "No se pudo guardar la solicitud.";
         const errorCode = typeof err === "object" && err !== null && "code" in err ? err.code : undefined;
 
         if (err instanceof ClaimInputError) {
@@ -504,31 +475,22 @@ export function initServiceDetailClient() {
 
       if (submitBtn) submitBtn.disabled = true;
 
-      const user = await waitForAuthUser();
-      if (!user) {
-        if (submitBtn) submitBtn.disabled = false;
-        redirectToServiceLogin("delete");
-        return;
-      }
-
       try {
         // CORRECCIÓN MEDIA #2: Verificar que db está inicializado
         if (!db) {
           throw new Error("Firebase no está inicializado correctamente");
         }
 
+        const user = auth.currentUser;
         const serviceId = (document.getElementById("delete-service-id") as HTMLInputElement).value;
         const serviceName = (document.getElementById("delete-service-name") as HTMLInputElement).value;
 
         // CORRECCIÓN CRÍTICA #6: Sanitización de inputs
-        const email = sanitizeText(
-          (document.getElementById("delete-email") as HTMLInputElement).value,
-          120,
-        ).toLowerCase();
-        const reason = sanitizeText((document.getElementById("delete-reason") as HTMLTextAreaElement).value, 2000);
+        const email = (document.getElementById("delete-email") as HTMLInputElement).value.trim().toLowerCase();
+        const reason = (document.getElementById("delete-reason") as HTMLTextAreaElement).value.trim();
 
         // Validación básica
-        if (!email || !validateEmailInput(email).valid) {
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
           throw new Error("El correo electrónico no es válido");
         }
         if (!reason || reason.length < 10) {
@@ -540,7 +502,7 @@ export function initServiceDetailClient() {
           id: reqId,
           serviceId,
           serviceName,
-          applicantUid: user.uid,
+          applicantUid: user?.uid || "anonymous",
           applicantEmail: email,
           reason,
         });
@@ -586,13 +548,6 @@ export function initServiceDetailClient() {
 
       if (submitBtn) submitBtn.disabled = true;
 
-      const user = await waitForAuthUser();
-      if (!user) {
-        if (submitBtn) submitBtn.disabled = false;
-        redirectToServiceLogin("report");
-        return;
-      }
-
       try {
         // CORRECCIÓN MEDIA #2: Verificar que db está inicializado
         if (!db) {
@@ -604,32 +559,27 @@ export function initServiceDetailClient() {
         const category = (document.getElementById("report-category") as HTMLSelectElement).value as ReportCategory;
 
         // CORRECCIÓN CRÍTICA #6: Sanitización de inputs
-        const description = sanitizeText(
-          (document.getElementById("report-description") as HTMLTextAreaElement).value,
-          2000,
-        );
-        const reporterEmail = sanitizeText(
-          (document.getElementById("report-email") as HTMLInputElement).value,
-          120,
-        ).toLowerCase();
+        const description = (document.getElementById("report-description") as HTMLTextAreaElement).value.trim();
+        const reporterEmail = (document.getElementById("report-email") as HTMLInputElement).value.trim().toLowerCase();
 
         // Validación básica
         if (!description || description.length < 10) {
           throw new Error("Por favor, describe el error o la mejora que propones (mínimo 10 caracteres)");
         }
-        if (reporterEmail && !validateEmailInput(reporterEmail).valid) {
+        if (reporterEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reporterEmail)) {
           throw new Error("El correo electrónico no es válido");
         }
 
+        const user = auth.currentUser;
         const reportId = `rep-${serviceId}-${Date.now()}`;
-        const finalEmail = reporterEmail || user.email || undefined;
+        const finalEmail = reporterEmail || user?.email;
         await createServiceReport(db, {
           id: reportId,
           serviceId,
           serviceName,
           category,
           description,
-          reporterUid: user.uid,
+          ...(user?.uid ? { reporterUid: user.uid } : {}),
           ...(finalEmail ? { reporterEmail: finalEmail } : {}),
         });
 
@@ -893,10 +843,9 @@ export function initServiceDetailClient() {
         }),
       );
     }, 200);
-  } else if (intent === "claim" || intent === "report" || intent === "delete") {
-    const targetModalId = intent === "claim" ? "claim-modal" : intent === "report" ? "report-modal" : "delete-modal";
+  } else if (intent === "claim" && claimModal) {
     setTimeout(() => {
-      void openProtectedModal(targetModalId);
+      void openClaimModal();
     }, 200);
   }
 }

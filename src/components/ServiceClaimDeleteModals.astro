@@ -21,14 +21,21 @@ const { service, translations } = Astro.props;
   <div class="custom-modal-card card-glass">
     <div class="modal-header-flex">
       <h3 id="claim-modal-title">🏢 {translations["services.claimBusiness"]}</h3>
-      <button type="button" class="modal-close-btn" data-close-modal="claim-modal" aria-label="Cerrar">&times;</button>
+      <button
+        type="button"
+        class="modal-close-btn"
+        data-close-modal="claim-modal"
+        aria-label={translations["services.claimCloseDialog"]}
+      >
+        &times;
+      </button>
     </div>
     <p class="modal-desc">{translations["services.claimSubtitle"]}</p>
 
-    <div class="modal-stepper" id="claim-stepper" aria-label="Pasos de reclamación">
-      <div class="modal-step-pill is-active" data-step-indicator="1">1. Contacto</div>
-      <div class="modal-step-pill" data-step-indicator="2">2. Acreditación</div>
-      <div class="modal-step-pill" data-step-indicator="3">3. Confirmar</div>
+    <div class="modal-stepper" id="claim-stepper" aria-label={translations["services.claimStepsLabel"]}>
+      <div class="modal-step-pill is-active" data-step-indicator="1">{translations["services.claimStepContact"]}</div>
+      <div class="modal-step-pill" data-step-indicator="2">{translations["services.claimStepEvidence"]}</div>
+      <div class="modal-step-pill" data-step-indicator="3">{translations["services.claimStepReview"]}</div>
     </div>
 
     <div id="claim-alert-success" class="alert-success" style="display: none;">
@@ -77,7 +84,7 @@ const { service, translations } = Astro.props;
 
         <div class="modal-actions">
           <button type="button" class="btn btn-primary btn-full" id="claim-next-step-1">
-            Siguiente: Acreditación →
+            {translations["services.claimNextEvidence"]}
           </button>
         </div>
       </div>
@@ -110,9 +117,11 @@ const { service, translations } = Astro.props;
         </div>
 
         <div class="modal-actions">
-          <button type="button" class="btn btn-secondary" id="claim-prev-step-2">← Anterior</button>
+          <button type="button" class="btn btn-secondary" id="claim-prev-step-2">
+            {translations["services.claimPrevious"]}
+          </button>
           <button type="button" class="btn btn-primary" id="claim-next-step-2" style="flex: 1;">
-            Siguiente: Revisar →
+            {translations["services.claimNextReview"]}
           </button>
         </div>
       </div>
@@ -120,20 +129,34 @@ const { service, translations } = Astro.props;
       <!-- Paso 3: Revisión y envío -->
       <div class="claim-step-pane" data-claim-step="3" style="display: none;">
         <div class="modal-step-summary" id="claim-review-summary">
-          <div><strong>Negocio:</strong> {service.name}</div>
-          <div><strong>Solicitante:</strong> <span id="claim-summary-name">-</span></div>
-          <div><strong>Email:</strong> <span id="claim-summary-email">-</span></div>
-          <div><strong>Teléfono:</strong> <span id="claim-summary-phone">-</span></div>
-          <div><strong>CIF/NIF:</strong> <span id="claim-summary-cif">-</span></div>
-          <div><strong>Documento:</strong> <span id="claim-summary-doc" style="word-break: break-all;">-</span></div>
+          <div><strong>{translations["services.claimSummaryBusiness"]}:</strong> {service.name}</div>
+          <div>
+            <strong>{translations["services.claimSummaryApplicant"]}:</strong>
+            <span id="claim-summary-name">-</span>
+          </div>
+          <div>
+            <strong>{translations["services.claimSummaryEmail"]}:</strong>
+            <span id="claim-summary-email">-</span>
+          </div>
+          <div>
+            <strong>{translations["services.claimSummaryPhone"]}:</strong>
+            <span id="claim-summary-phone">-</span>
+          </div>
+          <div>
+            <strong>{translations["services.claimSummaryTaxId"]}:</strong>
+            <span id="claim-summary-cif">-</span>
+          </div>
+          <div>
+            <strong>{translations["services.claimSummaryDocument"]}:</strong>
+            <span id="claim-summary-doc" style="word-break: break-all;">-</span>
+          </div>
         </div>
-        <p class="form-helper-text" style="margin-top: 0.5rem;">
-          Al enviar, tu solicitud quedará registrada en tu panel de usuario y el equipo administrador la revisará para
-          aprobar o rechazar la titularidad.
-        </p>
+        <p class="form-helper-text" style="margin-top: 0.5rem;">{translations["services.claimReviewNotice"]}</p>
 
         <div class="modal-actions">
-          <button type="button" class="btn btn-secondary" id="claim-prev-step-3">← Anterior</button>
+          <button type="button" class="btn btn-secondary" id="claim-prev-step-3">
+            {translations["services.claimPrevious"]}
+          </button>
           <button type="submit" id="claim-submit-btn" class="btn btn-primary" style="flex: 1;">
             {translations["services.claimSubmit"]}
           </button>
@@ -144,14 +167,7 @@ const { service, translations } = Astro.props;
 </div>
 
 <!-- MODAL: SOLICITAR BAJA / SUPRESIÓN -->
-<div
-  id="delete-modal"
-  class="custom-modal-overlay"
-  style="display: none;"
-  role="dialog"
-  aria-modal="true"
-  aria-labelledby="delete-modal-title"
->
+<div id="delete-modal" class="custom-modal-overlay" style="display: none;">
   <div class="custom-modal-card card-glass">
     <div class="modal-header-flex">
       <h3 id="delete-modal-title">🗑️ {translations["services.deleteRequest"]}</h3>
@@ -200,25 +216,13 @@ const { service, translations } = Astro.props;
 </div>
 
 <!-- MODAL: REPORTAR ERROR / SUGERIR CAMBIOS -->
-<div
-  id="report-modal"
-  class="custom-modal-overlay"
-  style="display: none;"
-  role="dialog"
-  aria-modal="true"
-  aria-labelledby="report-modal-title"
->
+<div id="report-modal" class="custom-modal-overlay" style="display: none;">
   <div class="custom-modal-card card-glass">
     <div class="modal-header-flex">
-      <h3 id="report-modal-title">🚩 {translations["services.reportError"]}</h3>
-      <button type="button" class="modal-close-btn" data-close-modal="report-modal" aria-label="Cerrar">&times;</button>
+      <h3>🚩 {translations["services.reportError"]}</h3>
+      <button type="button" class="modal-close-btn" data-close-modal="report-modal">&times;</button>
     </div>
     <p class="modal-desc">{translations["services.reportSubtitle"]}</p>
-
-    <div class="modal-stepper" id="report-stepper" aria-label="Pasos de reporte">
-      <div class="modal-step-pill is-active" data-report-step-indicator="1">1. Tipo de incidencia</div>
-      <div class="modal-step-pill" data-report-step-indicator="2">2. Detalle y envío</div>
-    </div>
 
     <div id="report-alert-success" class="alert-success" style="display: none;">
       {translations["services.reportSuccess"]}
@@ -229,62 +233,42 @@ const { service, translations } = Astro.props;
       <input type="hidden" id="report-service-id" value={service.id} />
       <input type="hidden" id="report-service-name" value={service.name} />
 
-      <!-- Paso 1: Tipo de error -->
-      <div class="report-step-pane" data-report-step="1">
-        <div class="form-group">
-          <label class="form-label" for="report-category">{translations["services.reportCategory"]}</label>
-          <select id="report-category" class="form-input" required>
-            <option value="horario_incorrecto">{translations["services.reportCat.horario"]}</option>
-            <option value="ubicacion_erronea">{translations["services.reportCat.ubicacion"]}</option>
-            <option value="contacto_invalido">{translations["services.reportCat.contacto"]}</option>
-            <option value="negocio_cerrado">{translations["services.reportCat.cerrado"]}</option>
-            <option value="sugerencia_cambio" selected>{translations["services.reportCat.sugerencia"]}</option>
-            <option value="otro">{translations["services.reportCat.otro"]}</option>
-          </select>
-          <p class="form-helper-text">
-            Selecciona qué dato de <strong>{service.name}</strong> necesita revisión o corrección.
-          </p>
-        </div>
-
-        <div class="modal-actions">
-          <button type="button" class="btn btn-primary btn-full" id="report-next-step-1">
-            Siguiente: Describir error →
-          </button>
-        </div>
+      <div class="form-group">
+        <label class="form-label" for="report-category">{translations["services.reportCategory"]}</label>
+        <select id="report-category" class="form-input" required>
+          <option value="horario_incorrecto">{translations["services.reportCat.horario"]}</option>
+          <option value="ubicacion_erronea">{translations["services.reportCat.ubicacion"]}</option>
+          <option value="contacto_invalido">{translations["services.reportCat.contacto"]}</option>
+          <option value="negocio_cerrado">{translations["services.reportCat.cerrado"]}</option>
+          <option value="sugerencia_cambio" selected>{translations["services.reportCat.sugerencia"]}</option>
+          <option value="otro">{translations["services.reportCat.otro"]}</option>
+        </select>
       </div>
 
-      <!-- Paso 2: Descripción y envío -->
-      <div class="report-step-pane" data-report-step="2" style="display: none;">
-        <div class="form-group">
-          <label class="form-label" for="report-description">{translations["services.reportDesc"]}</label>
-          <textarea
-            id="report-description"
-            class="form-input form-textarea"
-            required
-            minlength="10"
-            placeholder={translations["services.reportDescriptionPlaceholder"]}></textarea>
-        </div>
+      <div class="form-group">
+        <label class="form-label" for="report-description">{translations["services.reportDesc"]}</label>
+        <textarea
+          id="report-description"
+          class="form-input form-textarea"
+          required
+          minlength="10"
+          placeholder={translations["services.reportDescriptionPlaceholder"]}></textarea>
+      </div>
 
-        <div class="form-group" style="margin-top: 0.75rem;">
-          <label class="form-label" for="report-email">{translations["services.reportEmailLabel"]}</label>
-          <input
-            type="email"
-            id="report-email"
-            class="form-input"
-            placeholder={translations["services.reportEmailPlaceholder"]}
-          />
-        </div>
+      <div class="form-group">
+        <label class="form-label" for="report-email">{translations["services.reportEmailLabel"]}</label>
+        <input
+          type="email"
+          id="report-email"
+          class="form-input"
+          placeholder={translations["services.reportEmailPlaceholder"]}
+        />
+      </div>
 
-        <p class="form-helper-text">
-          Podrás hacer seguimiento de este reporte y ver la respuesta del administrador desde tu panel de usuario.
-        </p>
-
-        <div class="modal-actions">
-          <button type="button" class="btn btn-secondary" id="report-prev-step-2">← Anterior</button>
-          <button type="submit" id="report-submit-btn" class="btn btn-primary" style="flex: 1;">
-            {translations["services.reportSubmit"]}
-          </button>
-        </div>
+      <div class="modal-actions">
+        <button type="submit" id="report-submit-btn" class="btn btn-primary btn-full">
+          {translations["services.reportSubmit"]}
+        </button>
       </div>
     </form>
   </div>

@@ -36,26 +36,6 @@ const basePrefix = langPrefix === "/" ? "/" : langPrefix;
     </div>
   </div>
 
-  <!-- User Activity Summary -->
-  <div class="user-activity-grid" id="user-activity-stats">
-    <div class="card card-glass user-stat-pill">
-      <span class="user-stat-num" id="user-stat-claims">0</span>
-      <span class="user-stat-lbl">🏢 Reclamaciones</span>
-    </div>
-    <div class="card card-glass user-stat-pill">
-      <span class="user-stat-num" id="user-stat-reports">0</span>
-      <span class="user-stat-lbl">🚩 Reportes enviados</span>
-    </div>
-    <div class="card card-glass user-stat-pill">
-      <span class="user-stat-num" id="user-stat-approved-reports">0</span>
-      <span class="user-stat-lbl">✅ Aportes aprobados</span>
-    </div>
-    <div class="card card-glass user-stat-pill">
-      <span class="user-stat-num" id="user-stat-subs">0</span>
-      <span class="user-stat-lbl">📝 Altas propuestas</span>
-    </div>
-  </div>
-
   <!-- User Submissions & Claims Section -->
   <div class="user-status-grid">
     <article class="card card-glass">
@@ -93,52 +73,10 @@ const basePrefix = langPrefix === "/" ? "/" : langPrefix;
         </p>
       </div>
     </article>
-
-    <article class="card card-glass">
-      <div class="card-title-row">
-        <h3>🚩 Mis Reportes de Errores y Sugerencias</h3>
-      </div>
-      <div
-        id="user-reports-list"
-        class="requests-list"
-        data-empty="No has reportado ningún error o sugerencia aún."
-        data-approved={translations["dashboard.approved"] || "Aprobado"}
-        data-pending={translations["dashboard.pending"] || "Pendiente"}
-        data-rejected={translations["dashboard.rejected"] || "Rechazado"}
-      >
-        <p class="text-muted empty-state">Cargando tus reportes...</p>
-      </div>
-    </article>
   </div>
 </div>
 
 <style>
-  .user-activity-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: var(--space-md);
-  }
-
-  .user-stat-pill {
-    padding: 1rem 1.15rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-    border-radius: var(--border-radius-md);
-  }
-
-  .user-stat-num {
-    font-size: 1.5rem;
-    font-weight: 800;
-    color: var(--color-primary, #2563eb);
-    line-height: 1.1;
-  }
-
-  .user-stat-lbl {
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--color-text-muted);
-  }
   .user-dashboard-container {
     display: flex;
     flex-direction: column;
@@ -247,7 +185,7 @@ const basePrefix = langPrefix === "/" ? "/" : langPrefix;
 <script>
   import { db } from "../lib/firebase";
   import { authStore } from "../lib/authStore";
-  import { getUserClaims, getUserSubmissions, getUserReports } from "../lib/serviceActions";
+  import { getUserClaims, getUserSubmissions } from "../lib/serviceActions";
 
   function escapeHtml(val: unknown): string {
     return String(val ?? "")
@@ -274,27 +212,7 @@ const basePrefix = langPrefix === "/" ? "/" : langPrefix;
   }
 
   async function loadUserDataForUid(uid: string) {
-    const [claimsRes, subsRes, reportsRes] = await Promise.allSettled([
-      getUserClaims(db, uid),
-      getUserSubmissions(db, uid),
-      getUserReports(db, uid),
-    ]);
-
-    const statClaims = document.getElementById("user-stat-claims");
-    const statReports = document.getElementById("user-stat-reports");
-    const statApprovedReports = document.getElementById("user-stat-approved-reports");
-    const statSubs = document.getElementById("user-stat-subs");
-    if (statClaims && claimsRes.status === "fulfilled") statClaims.textContent = String(claimsRes.value.length);
-    if (statSubs && subsRes.status === "fulfilled") statSubs.textContent = String(subsRes.value.length);
-    if (reportsRes.status === "fulfilled") {
-      if (statReports) statReports.textContent = String(reportsRes.value.length);
-      if (statApprovedReports) {
-        const approvedCount = reportsRes.value.filter(
-          (r) => r.status === "approved" || r.status === "processed",
-        ).length;
-        statApprovedReports.textContent = String(approvedCount);
-      }
-    }
+    const [claimsRes, subsRes] = await Promise.allSettled([getUserClaims(db, uid), getUserSubmissions(db, uid)]);
 
     // 1. Claims
     const claimsContainer = document.getElementById("user-claims-list");
@@ -318,11 +236,10 @@ const basePrefix = langPrefix === "/" ? "/" : langPrefix;
               const badgeClass =
                 c.status === "approved" ? "badge-primary" : c.status === "pending" ? "badge-accent" : "badge-secondary";
               const dateStr = formatDate(c.createdAt);
-              const noteColor =
-                c.status === "rejected" ? "var(--color-danger, #ef4444)" : "var(--color-success, #10b981)";
-              const reasonHtml = c.decisionNotes
-                ? `<div style="font-size: 0.78rem; color: ${noteColor}; margin-top: 0.25rem;"><strong>${c.status === "rejected" ? "Motivo:" : "Mensaje:"}</strong> ${escapeHtml(c.decisionNotes)}</div>`
-                : "";
+              const reasonHtml =
+                c.status === "rejected" && c.decisionNotes
+                  ? `<div style="font-size: 0.78rem; color: var(--color-danger, #ef4444); margin-top: 0.25rem;"><strong>Motivo:</strong> ${escapeHtml(c.decisionNotes)}</div>`
+                  : "";
               return `
                   <div class="user-item-card">
                     <div>
@@ -372,68 +289,6 @@ const basePrefix = langPrefix === "/" ? "/" : langPrefix;
                       <strong>${escapeHtml(s.name)}</strong>
                       <div class="text-muted" style="font-size: 0.75rem;">${escapeHtml(s.category)} · 📍 ${escapeHtml(s.zone)}${dateStr ? ` · 📅 ${escapeHtml(dateStr)}` : ""}</div>
                       ${reasonHtml}
-                    </div>
-                    <span class="badge ${badgeClass}">${escapeHtml(statusLabel.toUpperCase())}</span>
-                  </div>
-                `;
-            })
-            .join("");
-        }
-      }
-    }
-
-    // 3. Reports
-    const reportsContainer = document.getElementById("user-reports-list");
-    if (reportsContainer) {
-      if (reportsRes.status === "rejected") {
-        reportsContainer.innerHTML =
-          '<p class="text-muted empty-state">No se pudieron cargar tus reportes. Inténtalo de nuevo.</p>';
-      } else {
-        const reports = reportsRes.value;
-        const emptyReportsMsg = reportsContainer.dataset.empty || "No has reportado ningún error aún.";
-        const approvedLbl = reportsContainer.dataset.approved || "Aprobado";
-        const pendingLbl = reportsContainer.dataset.pending || "Pendiente";
-        const rejectedLbl = reportsContainer.dataset.rejected || "Rechazado";
-
-        const categoryLabels: Record<string, string> = {
-          horario_incorrecto: "🕒 Horario incorrecto",
-          ubicacion_erronea: "📍 Ubicación errónea",
-          contacto_invalido: "📞 Contacto inválido",
-          negocio_cerrado: "🔒 Negocio cerrado",
-          sugerencia_cambio: "💡 Sugerencia de mejora",
-          otro: "📝 Otro",
-        };
-
-        if (reports.length === 0) {
-          reportsContainer.innerHTML = `<p class="text-muted empty-state">${escapeHtml(emptyReportsMsg)}</p>`;
-        } else {
-          reportsContainer.innerHTML = reports
-            .map((r) => {
-              const statusLabel =
-                r.status === "approved" || r.status === "processed"
-                  ? approvedLbl
-                  : r.status === "pending"
-                    ? pendingLbl
-                    : rejectedLbl;
-              const badgeClass =
-                r.status === "approved" || r.status === "processed"
-                  ? "badge-primary"
-                  : r.status === "pending"
-                    ? "badge-accent"
-                    : "badge-secondary";
-              const dateStr = formatDate(r.createdAt);
-              const noteColor =
-                r.status === "rejected" ? "var(--color-danger, #ef4444)" : "var(--color-success, #10b981)";
-              const noteHtml = r.decisionNotes
-                ? `<div style="font-size: 0.78rem; color: ${noteColor}; margin-top: 0.25rem;"><strong>Respuesta admin:</strong> ${escapeHtml(r.decisionNotes)}</div>`
-                : "";
-              return `
-                  <div class="user-item-card">
-                    <div>
-                      <strong>${escapeHtml(r.serviceName)}</strong>
-                      <div class="text-muted" style="font-size: 0.75rem;">${escapeHtml(categoryLabels[r.category] || r.category)}${dateStr ? ` · 📅 ${escapeHtml(dateStr)}` : ""}</div>
-                      <div style="font-size: 0.8rem; margin-top: 0.2rem;">${escapeHtml(r.description)}</div>
-                      ${noteHtml}
                     </div>
                     <span class="badge ${badgeClass}">${escapeHtml(statusLabel.toUpperCase())}</span>
                   </div>

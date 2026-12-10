@@ -133,9 +133,6 @@ export interface ServiceDeletionRequest {
   applicantEmail: string;
   reason: string;
   status: RequestStatus;
-  reviewedBy?: string;
-  reviewedAt?: string;
-  decisionNotes?: string;
   createdAt: any;
   updatedAt?: any;
 }
@@ -152,9 +149,6 @@ export interface ServiceReport {
   category: ReportCategory;
   description: string;
   status: RequestStatus;
-  reviewedBy?: string;
-  reviewedAt?: string;
-  decisionNotes?: string;
   createdAt: any;
   updatedAt?: any;
 }
@@ -688,23 +682,14 @@ export async function getAllDeletionRequests(db: Firestore): Promise<ServiceDele
   }
 }
 
-export interface ModerationDecision {
-  reviewerUid?: string;
-  notes?: string;
-}
-
 export async function updateDeletionRequestStatus(
   db: Firestore,
   requestId: string,
   status: RequestStatus,
-  decision: ModerationDecision = {},
 ): Promise<void> {
   const reqRef = doc(db, "service_deletion_requests", requestId);
   await updateDoc(reqRef, {
     status,
-    ...(decision.reviewerUid ? { reviewedBy: decision.reviewerUid } : {}),
-    reviewedAt: new Date().toISOString(),
-    ...(decision.notes ? { decisionNotes: decision.notes } : {}),
     updatedAt: serverTimestamp(),
   });
 }
@@ -738,28 +723,6 @@ export async function createServiceReport(
   );
 }
 
-export async function getUserReports(db: Firestore, uid: string): Promise<ServiceReport[]> {
-  try {
-    const q = query(collection(db, "service_reports"), where("reporterUid", "==", uid));
-    const snapshot = await getDocs(q);
-    const items = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as ServiceReport);
-    return items.sort((a, b) => {
-      const timeA =
-        (a.createdAt as any)?.toMillis?.() ||
-        (a.createdAt as any)?.seconds ||
-        (typeof a.createdAt === "string" ? new Date(a.createdAt).getTime() : 0);
-      const timeB =
-        (b.createdAt as any)?.toMillis?.() ||
-        (b.createdAt as any)?.seconds ||
-        (typeof b.createdAt === "string" ? new Date(b.createdAt).getTime() : 0);
-      return timeB - timeA;
-    });
-  } catch (error) {
-    reportClientFailure("getUserReports/read", error, { category: "DATABASE" });
-    return [];
-  }
-}
-
 export async function getAllReports(db: Firestore): Promise<ServiceReport[]> {
   try {
     const q = query(collection(db, "service_reports"), orderBy("createdAt", "desc"));
@@ -771,18 +734,10 @@ export async function getAllReports(db: Firestore): Promise<ServiceReport[]> {
   }
 }
 
-export async function updateReportStatus(
-  db: Firestore,
-  reportId: string,
-  status: RequestStatus,
-  decision: ModerationDecision = {},
-): Promise<void> {
+export async function updateReportStatus(db: Firestore, reportId: string, status: RequestStatus): Promise<void> {
   const repRef = doc(db, "service_reports", reportId);
   await updateDoc(repRef, {
     status,
-    ...(decision.reviewerUid ? { reviewedBy: decision.reviewerUid } : {}),
-    reviewedAt: new Date().toISOString(),
-    ...(decision.notes ? { decisionNotes: decision.notes } : {}),
     updatedAt: serverTimestamp(),
   });
 }

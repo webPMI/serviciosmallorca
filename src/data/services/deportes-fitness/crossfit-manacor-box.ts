@@ -27,8 +27,8 @@ export const CROSSFIT_MANACOR_BOX: ServiceItem = {
   email: "info@crossfitmanacor.com",
   website: "https://crossfitmanacor.com",
   schedule: "Lunes a Viernes: 07:00 - 21:30 | Sábado: 08:30 - 14:00",
-  image: "/images/sports/crossfit-manacor-box.jpg",
-  gallery: ["/images/sports/crossfit-manacor-box.jpg", "/images/categories/deportes.jpg"],
+  image: "/images/sports/crossfit-manacor.jpg",
+  gallery: ["/images/sports/crossfit-manacor.jpg", "/images/categories/deportes.jpg"],
   shortDescription: {
     es: "Primer box afiliado oficial en el Levante mallorquín con sesiones WOD, Hyrox y halterofilia.",
     en: "First official CrossFit affiliate in Eastern Mallorca featuring WODs, Hyrox conditioning, and weightlifting.",

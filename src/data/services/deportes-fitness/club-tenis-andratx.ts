@@ -27,8 +27,8 @@ export const CLUB_TENIS_ANDRATX: ServiceItem = {
   email: "clubtenisandratx@gmail.com",
   website: "https://tenisandratx.wixsite.com/inicio",
   schedule: "Lunes a Viernes: 07:00 - 21:30 | Sábado: 08:30 - 14:00",
-  image: "/images/sports/club-tenis-andratx.jpg",
-  gallery: ["/images/sports/club-tenis-andratx.jpg", "/images/categories/deportes.jpg"],
+  image: "/images/sports/club-tennis-andratx.jpg",
+  gallery: ["/images/sports/club-tennis-andratx.jpg", "/images/categories/deportes.jpg"],
   shortDescription: {
     es: "Club de tenis federado en Andratx con pistas de tierra batida y resina, escuela de base y torneos.",
     en: "Federated tennis club in Andratx with clay and hard courts, youth coaching, and competitive events.",
