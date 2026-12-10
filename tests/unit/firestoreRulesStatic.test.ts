@@ -164,6 +164,7 @@ describe("🛡️ Firestore Security Rules — invariantes críticas (GR-13)", (
     expect(block?.[0]).toContain("request.resource.data.status == 'pending'");
     expect(block?.[0]).toMatch(/!exists\(\/databases\/\$\(database\)\/documents\/service_claims\/\$\(claimId\)\)/);
     expect(block?.[0]).toContain("request.resource.data.applicantUid == request.auth.uid");
+    expect(block?.[0]).toContain("resource.data.status == 'pending'");
   });
 
   it("service_claims: exige un CIF/NIF y evidencia HTTPS antes de aceptar solicitudes (INV-01 · GR-11)", () => {

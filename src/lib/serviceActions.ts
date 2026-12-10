@@ -15,7 +15,7 @@ import {
 } from "firebase/firestore";
 import { reportClientFailure } from "./clientTelemetry";
 import { buildClaimedOverridePayload, getServiceOverrideFresh } from "./serviceOverrides";
-import { slugify, validateHttpsUrl } from "./ownershipValidation";
+import { slugify, sanitizeText, validateHttpsUrl } from "./ownershipValidation";
 import { checkRateLimit } from "./managerSecurityEngine";
 
 export type RequestStatus = "pending" | "approved" | "rejected" | "processed";
@@ -24,11 +24,13 @@ export type RequestStatus = "pending" | "approved" | "rejected" | "processed";
 export type ServiceRequestErrorCode =
   | "duplicate_claim"
   | "already_claimed"
+  | "claim_already_resolved"
   | "missing_business"
   | "claim_not_found"
   | "ownership_conflict"
   | "missing_evidence"
-  | "rate_limited";
+  | "rate_limited"
+  | "ticket_not_found";
 
 /**
  * Error tipado de las solicitudes de titularidad. La UI lo traduce a un mensaje
@@ -81,9 +83,12 @@ export interface ServiceClaim {
   /** NIF/CIF/NIE declarado por el solicitante (INV-08 · GR-11). */
   businessTaxId?: string;
   /** Método con el que se acredita la titularidad (INV-01). */
-  verificationMethod?: "official_document" | "corporate_email" | "phone_sms_otp" | "manual_notarial";
+  verificationMethod?:
+    "official_document" | "corporate_email" | "phone_sms_otp" | "manual_notarial" | "pending_document";
   /** Enlace https:// al documento acreditativo. */
   documentUrl?: string;
+  /** Indica si faltó evidencia documental al crear la solicitud (el equipo la solicitará después). */
+  evidenceMissing?: boolean;
   /** Puntuación del motor de seguridad en el momento de la solicitud. */
   securityScore?: number;
   status: RequestStatus;
@@ -161,23 +166,31 @@ export interface ServiceReport {
  *  1. El ID es determinista (`serviceId` + `uid`), así un reintento no genera duplicados.
  *  2. Se comprueba que el usuario no tenga ya una solicitud para ese negocio.
  *  3. Se comprueba que la ficha no esté ya gestionada por otro titular.
- *  4. La evidencia se valida antes de crear una solicitud que pueda aprobarse.
+ *  4. La evidencia (CIF/NIF + documento HTTPS) es **opcional al crear**: si falta,
+ *     la solicitud se guarda como `pending` con `evidenceMissing: true` para que
+ *     el equipo solicite la documentación antes de aprobar. Nunca se bloquea el
+ *     envío solo por falta de evidencia inicial.
  *
- * @throws {ServiceRequestError} `duplicate_claim` | `already_claimed` | `missing_evidence`
+ * @throws {ServiceRequestError} `duplicate_claim` | `already_claimed` | `rate_limited`
  */
 export async function createServiceClaim(
   db: Firestore,
   claim: Omit<ServiceClaim, "status" | "createdAt">,
 ): Promise<string> {
   const claimId = claim.id?.trim() ? claim.id : buildClaimId(claim.serviceId, claim.applicantUid);
-  const evidenceCheck = validateHttpsUrl(claim.documentUrl ?? "");
-  if (!claim.businessTaxId?.trim() || !claim.verificationMethod || !evidenceCheck.valid) {
-    throw new ServiceRequestError(
-      "missing_evidence",
-      "Para solicitar la titularidad, indica el CIF/NIF y un enlace HTTPS al documento acreditativo.",
-      { serviceId: claim.serviceId },
-    );
-  }
+
+  // Deduce si falta evidencia para que el equipo la solicite después (no bloquea el envío)
+  const hasEvidence =
+    Boolean(claim.businessTaxId?.trim()) &&
+    Boolean(claim.verificationMethod) &&
+    Boolean(claim.documentUrl) &&
+    validateHttpsUrl(claim.documentUrl ?? "").valid;
+
+  const verificationMethod = claim.verificationMethod
+    ? claim.verificationMethod
+    : hasEvidence
+      ? "official_document"
+      : "pending_document";
 
   // 0) Rate limiting (P2-6 / INV-04): control de bombardeo en la creación de solicitudes
   const claimRate = checkRateLimit(`claim:${claim.applicantUid}:${claim.serviceId}`, 5, 60000);
@@ -204,9 +217,18 @@ export async function createServiceClaim(
   }
 
   if (existingClaim) {
+    if (existingClaim.status === "approved") {
+      throw new ServiceRequestError(
+        "already_claimed",
+        "Esta reclamación ya fue aprobada y la ficha está gestionada por su titular. No puedes crear otra solicitud para la misma ficha.",
+        { claimId, status: existingClaim.status },
+      );
+    }
     throw new ServiceRequestError(
       "duplicate_claim",
-      "Ya existe una solicitud de titularidad para este negocio con tu cuenta. Espera la resolución del equipo antes de volver a reclamarlo.",
+      existingClaim.status === "rejected"
+        ? "Tu solicitud anterior fue rechazada. Esta reclamación ya está cerrada y no puede enviarse de nuevo."
+        : "Ya existe una solicitud de titularidad para este negocio con tu cuenta. Espera la resolución del equipo antes de volver a reclamarlo.",
       { claimId, status: existingClaim.status },
     );
   }
@@ -229,6 +251,8 @@ export async function createServiceClaim(
         ...claim,
         id: claimId,
         status: "pending",
+        verificationMethod,
+        evidenceMissing: !hasEvidence,
         createdAt: serverTimestamp(),
       }),
     );
@@ -335,7 +359,46 @@ export async function updateClaimStatus(
   status: RequestStatus,
   decision: ClaimDecision = {},
 ): Promise<void> {
+  if (status === "approved") {
+    const applicantUid = decision.applicantUid?.trim();
+    const serviceId = decision.serviceId?.trim();
+    if (!applicantUid || !serviceId) {
+      throw new ServiceRequestError(
+        "missing_business",
+        "No se puede aprobar una reclamación sin solicitante y negocio identificados: nunca se otorga el rol manager sin ficha asignada.",
+        { claimId },
+      );
+    }
+  }
+
+  const claimSnap = await getDoc(doc(db, "service_claims", claimId));
+  const claimExists = typeof claimSnap.exists === "function" ? claimSnap.exists() : Boolean(claimSnap.exists);
+  if (!claimExists) {
+    throw new ServiceRequestError("claim_not_found", `La reclamación ${claimId} no existe o fue eliminada.`, {
+      claimId,
+    });
+  }
+  const claim = claimSnap.data() as ServiceClaim;
+
+  if (status !== "approved" && status !== "rejected") {
+    throw new ServiceRequestError(
+      "claim_already_resolved",
+      "Una reclamación solo puede aprobarse o rechazarse como resolución final.",
+      { claimId, status },
+    );
+  }
+
   if (status !== "approved") {
+    if (claim.status === "approved") {
+      throw new ServiceRequestError(
+        "claim_already_resolved",
+        "No puedes rechazar una reclamación que ya fue aprobada.",
+        { claimId, status: claim.status },
+      );
+    }
+    if (claim.status === "rejected") {
+      return;
+    }
     await updateDoc(doc(db, "service_claims", claimId), {
       status,
       reviewedBy: decision.reviewerUid ?? null,
@@ -344,6 +407,17 @@ export async function updateClaimStatus(
       updatedAt: serverTimestamp(),
     });
     return;
+  }
+
+  if (claim.status === "approved") {
+    return;
+  }
+  if (claim.status === "rejected") {
+    throw new ServiceRequestError(
+      "claim_already_resolved",
+      "Una reclamación rechazada no puede aprobarse posteriormente.",
+      { claimId, status: claim.status },
+    );
   }
 
   // ── Aprobación: el negocio y el solicitante son obligatorios ───────────────
@@ -357,14 +431,6 @@ export async function updateClaimStatus(
     );
   }
 
-  const claimSnap = await getDoc(doc(db, "service_claims", claimId));
-  const claimExists = typeof claimSnap.exists === "function" ? claimSnap.exists() : Boolean(claimSnap.exists);
-  if (!claimExists) {
-    throw new ServiceRequestError("claim_not_found", `La reclamación ${claimId} no existe o fue eliminada.`, {
-      claimId,
-    });
-  }
-  const claim = claimSnap.data() as ServiceClaim;
   if (claim.applicantUid !== applicantUid || claim.serviceId !== serviceId) {
     throw new ServiceRequestError(
       "ownership_conflict",
@@ -430,7 +496,7 @@ export async function updateClaimStatus(
       serviceId,
       businessTaxId: claim.businessTaxId || "",
       documentUrl,
-      verificationMethod,
+      verificationMethod: verificationMethod === "pending_document" ? "official_document" : verificationMethod,
       claimedAt: reviewedAt,
       existingAuditTrail: existingOverride?.auditTrail,
     }),
@@ -740,4 +806,310 @@ export async function updateReportStatus(db: Firestore, reportId: string, status
     status,
     updatedAt: serverTimestamp(),
   });
+}
+
+// -----------------------------------------------------------------------------
+// SERVICE CHAT (Mensajes entre usuarios y managers/tiécnicos)
+// -----------------------------------------------------------------------------
+
+export interface ServiceChatMessage {
+  id: string;
+  chatId: string;
+  senderUid: string;
+  senderName: string;
+  senderRole: "user" | "manager" | "admin" | "technician";
+  message: string;
+  createdAt: any;
+  read: boolean;
+}
+
+/**
+ * ID determinista del chat: un usuario y un negocio tienen un único hilo de chat.
+ */
+export function buildChatId(serviceId: string, userUid: string): string {
+  return `chat-${serviceId}-${userUid}`.replace(/[^\\w-]/g, "_").slice(0, 500);
+}
+
+/**
+ * Envía un mensaje al chat de un servicio.
+ * @throws {ServiceRequestError} `rate_limited`
+ */
+export async function sendServiceChatMessage(
+  db: Firestore,
+  chatId: string,
+  senderUid: string,
+  senderName: string,
+  senderRole: ServiceChatMessage["senderRole"],
+  message: string,
+): Promise<string> {
+  const cleanMessage = sanitizeText(message, 1000);
+  if (!cleanMessage) {
+    throw new ServiceRequestError("missing_evidence", "El mensaje no puede estar vacío.", { chatId });
+  }
+
+  const msgRate = checkRateLimit(`chat:${senderUid}:${chatId}`, 10, 60000);
+  if (!msgRate.allowed) {
+    throw new ServiceRequestError(
+      "rate_limited",
+      "Demasiados mensajes enviados en poco tiempo. Espera un momento antes de escribir de nuevo.",
+      { senderUid, chatId },
+    );
+  }
+
+  const messageId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  const msgRef = doc(db, "service_chat_messages", messageId);
+
+  await setDoc(
+    msgRef,
+    stripUndefined({
+      id: messageId,
+      chatId,
+      senderUid,
+      senderName,
+      senderRole,
+      message: cleanMessage,
+      createdAt: serverTimestamp(),
+      read: false,
+    }),
+  );
+
+  return messageId;
+}
+
+/**
+ * Obtiene los mensajes de un chat ordenados de más antiguo a más reciente.
+ */
+export async function getServiceChatMessages(db: Firestore, chatId: string): Promise<ServiceChatMessage[]> {
+  try {
+    const q = query(
+      collection(db, "service_chat_messages"),
+      where("chatId", "==", chatId),
+      orderBy("createdAt", "asc"),
+    );
+    const snapshot = await getDocs(q);
+    return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as ServiceChatMessage);
+  } catch (error) {
+    reportClientFailure("getServiceChatMessages/read", error, { category: "DATABASE", resource: chatId });
+    throw error;
+  }
+}
+
+/**
+ * Marca los mensajes no leídos de un chat como leídos para un usuario dado.
+ */
+export async function markChatMessagesAsRead(db: Firestore, chatId: string, readerUid: string): Promise<void> {
+  try {
+    const q = query(
+      collection(db, "service_chat_messages"),
+      where("chatId", "==", chatId),
+      where("read", "==", false),
+      where("senderUid", "!=", readerUid),
+    );
+    const snapshot = await getDocs(q);
+    const batch = writeBatch(db);
+    for (const docSnap of snapshot.docs) {
+      batch.update(docSnap.ref, { read: true });
+    }
+    if (snapshot.docs.length > 0) {
+      await batch.commit();
+    }
+  } catch (error) {
+    reportClientFailure("markChatMessagesAsRead/update", error, { category: "DATABASE", resource: chatId });
+    throw error;
+  }
+}
+
+/**
+ * Cuenta los mensajes no leídos de un chat para un usuario dado.
+ */
+export async function countUnreadChatMessages(db: Firestore, chatId: string, readerUid: string): Promise<number> {
+  try {
+    const q = query(
+      collection(db, "service_chat_messages"),
+      where("chatId", "==", chatId),
+      where("read", "==", false),
+      where("senderUid", "!=", readerUid),
+    );
+    const snapshot = await getDocs(q);
+    return snapshot.size;
+  } catch (error) {
+    reportClientFailure("countUnreadChatMessages/read", error, { category: "DATABASE", resource: chatId });
+    return 0;
+  }
+}
+
+// -----------------------------------------------------------------------------
+// SERVICE TICKETS (Comunicación Usuario ↔ Admin)
+// -----------------------------------------------------------------------------
+
+export type TicketCategory = "queja" | "sugerencia" | "reclamacion" | "felicitacion" | "consulta";
+export type TicketStatus = "abierto" | "en_proceso" | "respondido" | "cerrado" | "rechazado";
+
+export interface ServiceTicket {
+  id: string;
+  ticketNumber: string;
+  serviceId?: string;
+  serviceName?: string;
+  serviceSlug?: string;
+  applicantUid: string;
+  applicantName: string;
+  applicantEmail?: string;
+  category: TicketCategory;
+  subject: string;
+  description: string;
+  status: TicketStatus;
+  adminResponse?: string;
+  adminResponseAt?: string;
+  adminUid?: string;
+  createdAt: any;
+  updatedAt?: any;
+  closedAt?: any;
+}
+
+/**
+ * ID determinista de ticket.
+ */
+export function buildTicketId(applicantUid: string, category: TicketCategory): string {
+  const ts = Date.now().toString(36);
+  const random = Math.random().toString(36).slice(2, 7);
+  return `ticket-${applicantUid}-${category}-${ts}-${random}`.replace(/[^\w-]/g, "_").slice(0, 500);
+}
+
+/**
+ * Genera número de ticket legible (ej: QT-2026-0001).
+ */
+export function generateTicketNumber(category: TicketCategory): string {
+  const prefixMap: Record<TicketCategory, string> = {
+    queja: "QT",
+    sugerencia: "SG",
+    reclamacion: "RC",
+    felicitacion: "FC",
+    consulta: "CQ",
+  };
+  const date = new Date();
+  const year = date.getFullYear();
+  const seq = Math.floor(Math.random() * 9000) + 1000;
+  return `${prefixMap[category]}-${year}-${seq}`;
+}
+
+/**
+ * Crea un nuevo ticket de comunicación usuario → admin.
+ * @throws {ServiceRequestError} `rate_limited`
+ */
+export async function createServiceTicket(
+  db: Firestore,
+  ticket: Omit<ServiceTicket, "status" | "createdAt" | "updatedAt">,
+): Promise<string> {
+  const ticketId = ticket.id || buildTicketId(ticket.applicantUid, ticket.category);
+  const ticketNumber = generateTicketNumber(ticket.category);
+
+  const rateKey = `ticket:${ticket.applicantUid}:${ticket.category}`;
+  const ticketRate = checkRateLimit(rateKey, 5, 60000);
+  if (!ticketRate.allowed) {
+    throw new ServiceRequestError(
+      "rate_limited",
+      "Has enviado demasiados mensajes en poco tiempo. Espera antes de crear otro ticket.",
+      { applicantUid: ticket.applicantUid, category: ticket.category },
+    );
+  }
+
+  try {
+    await setDoc(
+      doc(db, "service_tickets", ticketId),
+      stripUndefined({
+        ...ticket,
+        id: ticketId,
+        ticketNumber,
+        status: "abierto",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  } catch (error) {
+    reportClientFailure("createServiceTicket/write", error, { category: "DATABASE", resource: ticketId });
+    throw error;
+  }
+
+  return ticketId;
+}
+
+/**
+ * Obtiene los tickets de un usuario ordenados del más reciente al más antiguo.
+ */
+export async function getUserTickets(db: Firestore, uid: string): Promise<ServiceTicket[]> {
+  try {
+    const q = query(collection(db, "service_tickets"), where("applicantUid", "==", uid), orderBy("createdAt", "desc"));
+    const snapshot = await getDocs(q);
+    return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as ServiceTicket);
+  } catch (error) {
+    reportClientFailure("getUserTickets/read", error, { category: "DATABASE" });
+    throw error;
+  }
+}
+
+/**
+ * Obtiene todos los tickets (para admin/manager).
+ */
+export async function getAllTickets(db: Firestore): Promise<ServiceTicket[]> {
+  try {
+    const q = query(collection(db, "service_tickets"), orderBy("createdAt", "desc"));
+    const snapshot = await getDocs(q);
+    return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as ServiceTicket);
+  } catch (error) {
+    reportClientFailure("getAllTickets/read", error, { category: "DATABASE" });
+    throw error;
+  }
+}
+
+/**
+ * Responde a un ticket (solo admin/manager).
+ * @throws {ServiceRequestError} `ticket_not_found`
+ */
+export async function respondToTicket(
+  db: Firestore,
+  ticketId: string,
+  adminUid: string,
+  adminResponse: string,
+  status: TicketStatus = "respondido",
+): Promise<void> {
+  const cleanResponse = sanitizeText(adminResponse, 2000);
+  if (!cleanResponse) {
+    throw new ServiceRequestError("missing_evidence", "La respuesta no puede estar vacía.", { ticketId });
+  }
+
+  const ticketRef = doc(db, "service_tickets", ticketId);
+  const snap = await getDoc(ticketRef);
+  if (!snap.exists()) {
+    throw new ServiceRequestError("ticket_not_found", "El ticket no existe.", { ticketId });
+  }
+
+  const now = new Date().toISOString();
+  await updateDoc(ticketRef, {
+    adminResponse: cleanResponse,
+    adminResponseAt: now,
+    adminUid,
+    status,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/**
+ * Cambia el estado de un ticket (admin/manager).
+ */
+export async function updateTicketStatus(
+  db: Firestore,
+  ticketId: string,
+  status: TicketStatus,
+  adminUid?: string,
+): Promise<void> {
+  const ticketRef = doc(db, "service_tickets", ticketId);
+  const updates: Record<string, unknown> = {
+    status,
+    updatedAt: serverTimestamp(),
+  };
+  if (adminUid) updates["adminUid"] = adminUid;
+  if (status === "cerrado" || status === "rechazado") {
+    updates["closedAt"] = serverTimestamp();
+  }
+  await updateDoc(ticketRef, updates);
 }

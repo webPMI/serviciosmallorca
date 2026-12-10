@@ -28,6 +28,7 @@ interface OverlaySnapshotLabels {
   statusPermanentlyClosed?: string;
   claimDuplicate?: string;
   claimAlreadyClaimed?: string;
+  claimRejected?: string;
   claimRateLimited?: string;
   claimMissingEvidence?: string;
   claimSubmissionFailed?: string;
@@ -442,7 +443,14 @@ export function initServiceDetailClient() {
         if (err instanceof ClaimInputError) {
           errorMessage = err.message;
         } else if (errorCode === "duplicate_claim") {
-          errorMessage = labels.claimDuplicate || errorMessage;
+          const errStatus =
+            typeof err === "object" && err !== null && "metadata" in err
+              ? (err as { metadata?: { status?: string } }).metadata?.status
+              : undefined;
+          errorMessage =
+            errStatus === "rejected"
+              ? labels.claimRejected || labels.claimDuplicate || errorMessage
+              : labels.claimDuplicate || errorMessage;
         } else if (errorCode === "already_claimed") {
           errorMessage = labels.claimAlreadyClaimed || errorMessage;
         } else if (errorCode === "rate_limited") {

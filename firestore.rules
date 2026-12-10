@@ -177,7 +177,10 @@ service cloud.firestore {
         resource.data.applicantUid == request.auth.uid ||
         isAdmin()
       );
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin() && (
+        resource.data.status == 'pending'
+      );
+      allow delete: if isAdmin();
     }
 
     // -------------------------------------------------------------------------

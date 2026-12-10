@@ -55,9 +55,9 @@ export interface ReleaseLog {
   entries: ChangelogEntry[];
 }
 
-export const CURRENT_PLATFORM_VERSION = "1.1.3";
+export const CURRENT_PLATFORM_VERSION = "1.1.4";
 export const PLATFORM_RELEASE_DATE = "2026-12-10";
-export const PLATFORM_LAST_BUILD_TIMESTAMP = "2026-12-10T17:05:20.770Z";
+export const PLATFORM_LAST_BUILD_TIMESTAMP = "2026-12-10T18:52:37+01:00";
 
 /**
  * Devuelve la fecha y hora formateada de la última actualización según el idioma.
@@ -84,6 +84,68 @@ export function getFormattedBuildTimestamp(locale: "es" | "en" | "ca" | "de" = "
 }
 
 export const CHANGELOG_RELEASES: ReleaseLog[] = [
+  {
+    version: "1.1.4",
+    versionLabel: {
+      es: "v1.1.4 · Estados terminales de reclamaciones",
+      en: "v1.1.4 · Terminal claim states",
+      ca: "v1.1.4 · Estats terminals de reclamació",
+      de: "v1.1.4 · Abschlusszustände für Eigentumsanträge",
+    },
+    type: "PATCH",
+    date: "2026-12-10",
+    summary: {
+      es: "Las reclamaciones aprobadas o rechazadas quedan cerradas, sin cambios de estado posteriores ni duplicados. La aprobación conserva la titularidad y el rol manager de forma idempotente.",
+      en: "Approved or rejected claims become terminal states, preventing later status changes or duplicates. Approval preserves ownership and manager role idempotently.",
+      ca: "Les reclamacions aprovades o rebutjades queden tancades, sense canvis posteriors ni duplicats. L'aprovació conserva la titularitat i el rol de gestor de manera idempotent.",
+      de: "Genehmigte oder abgelehnte Eigentumsanträge sind abgeschlossen. Weitere Statusänderungen oder Duplikate werden verhindert; die Genehmigung bewahrt Eigentum und Manager-Rolle idempotent.",
+    },
+    highlights: {
+      es: [
+        "Las reclamaciones rechazadas no pueden aprobarse ni enviarse de nuevo.",
+        "Las reclamaciones aprobadas no pueden rechazarse ni aprobarse dos veces.",
+        "Las reglas de Firestore impiden modificar reclamaciones ya resueltas.",
+      ],
+      en: [
+        "Rejected claims cannot be approved or submitted again.",
+        "Approved claims cannot be rejected or approved twice.",
+        "Firestore rules prevent changes to resolved claims.",
+      ],
+      ca: [
+        "Les reclamacions rebutjades no poden aprovar-se ni enviar-se de nou.",
+        "Les reclamacions aprovades no poden rebutjar-se ni aprovar-se dues vegades.",
+        "Les regles de Firestore impedeixen modificar reclamacions ja resoltes.",
+      ],
+      de: [
+        "Abgelehnte Anträge können nicht erneut genehmigt oder eingereicht werden.",
+        "Genehmigte Anträge können nicht abgelehnt oder zweimal genehmigt werden.",
+        "Firestore-Regeln verhindern Änderungen an bereits abgeschlossenen Anträgen.",
+      ],
+    },
+    entries: [
+      {
+        category: "FIX",
+        title: {
+          es: "Estados terminales de reclamaciones",
+          en: "Terminal claim states",
+          ca: "Estats terminals de reclamació",
+          de: "Abschlusszustände für Eigentumsanträge",
+        },
+        description: {
+          es: "Se bloquean las transiciones desde approved/rejected y se mantienen deduplicadas las solicitudes repetidas con el mismo usuario y negocio.",
+          en: "Transitions from approved/rejected states are blocked, and repeated requests from the same user and business remain deduplicated.",
+          ca: "Es bloqueja qualsevol transició des dels estats approved/rejected i les sol·licituds repetides del mateix usuari i negoci continuen deduplicades.",
+          de: "Übergänge aus den Zuständen approved/rejected werden blockiert; wiederholte Anträge desselben Nutzers für dasselbe Unternehmen bleiben dedupliziert.",
+        },
+        badgeText: {
+          es: "🛠️ Mejora",
+          en: "🛠️ Fix",
+          ca: "🛠️ Millora",
+          de: "🛠️ Optimierung",
+        },
+      },
+    ],
+  },
   {
     version: "1.1.3",
     versionLabel: {

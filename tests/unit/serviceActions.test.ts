@@ -158,6 +158,26 @@ describe("ServiceActions · Claims (reclamación de negocio)", () => {
     expect(fb.setDoc).not.toHaveBeenCalled();
   });
 
+  it("createServiceClaim distingue una solicitud rechazada y la mantiene cerrada", async () => {
+    fb.getDoc.mockResolvedValue(existingDoc({ id: "claim-1", status: "rejected" }));
+
+    await expect(createServiceClaim(fakeDb, claimFixture)).rejects.toMatchObject({
+      code: "duplicate_claim",
+      metadata: { status: "rejected" },
+    });
+    expect(fb.setDoc).not.toHaveBeenCalled();
+  });
+
+  it("createServiceClaim bloquea una solicitud ya aprobada con el estado already_claimed", async () => {
+    fb.getDoc.mockResolvedValue(existingDoc({ id: "claim-1", status: "approved" }));
+
+    await expect(createServiceClaim(fakeDb, claimFixture)).rejects.toMatchObject({
+      code: "already_claimed",
+      metadata: { status: "approved" },
+    });
+    expect(fb.setDoc).not.toHaveBeenCalled();
+  });
+
   it("createServiceClaim rechaza fichas ya gestionadas por otro titular (INV-04 · P0-3)", async () => {
     overrides.getServiceOverrideFresh.mockResolvedValue({ ownerUid: "otro-uid", claimedByUid: "otro-uid" });
 
@@ -226,6 +246,7 @@ describe("ServiceActions · Claims (reclamación de negocio)", () => {
   });
 
   it("updateClaimStatus rechazado: solo toca la solicitud, con revisor y fecha (INV-03/INV-08)", async () => {
+    fb.getDoc.mockResolvedValue(existingDoc({ id: "claim-9", status: "pending" }));
     await updateClaimStatus(fakeDb, "claim-9", "rejected", { reviewerUid: "admin-1" });
 
     expect(fb.updateDoc).toHaveBeenCalledTimes(1);
@@ -240,6 +261,64 @@ describe("ServiceActions · Claims (reclamación de negocio)", () => {
       updatedAt: { serverTimestamp: true },
     });
     expect(typeof fb.updateDoc.mock.calls[0][1].reviewedAt).toBe("string");
+    expect(fb.batch.commit).not.toHaveBeenCalled();
+  });
+
+  it("updateClaimStatus impide rechazar una reclamación ya aprobada", async () => {
+    fb.getDoc.mockResolvedValue(existingDoc({ id: "claim-9", status: "approved" }));
+
+    await expect(updateClaimStatus(fakeDb, "claim-9", "rejected", { reviewerUid: "admin-1" })).rejects.toMatchObject({
+      code: "claim_already_resolved",
+    });
+    expect(fb.updateDoc).not.toHaveBeenCalled();
+    expect(fb.batch.commit).not.toHaveBeenCalled();
+  });
+
+  it("updateClaimStatus rechazar dos veces es idempotente y no modifica el estado", async () => {
+    fb.getDoc.mockResolvedValue(existingDoc({ id: "claim-9", status: "rejected" }));
+
+    await updateClaimStatus(fakeDb, "claim-9", "rejected", { reviewerUid: "admin-1" });
+
+    expect(fb.updateDoc).not.toHaveBeenCalled();
+  });
+
+  it("updateClaimStatus aprobar dos veces es idempotente y no vuelve a escribir", async () => {
+    fb.getDoc.mockImplementation(async (ref: { name: string }) =>
+      ref.name === "service_claims"
+        ? existingDoc({
+            id: "claim-1",
+            applicantUid: "user-42",
+            serviceId: "svc-bar-1",
+            status: "approved",
+          })
+        : existingDoc({ role: "user" }),
+    );
+
+    await updateClaimStatus(fakeDb, "claim-1", "approved", {
+      applicantUid: "user-42",
+      serviceId: "svc-bar-1",
+    });
+
+    expect(fb.batch.commit).not.toHaveBeenCalled();
+  });
+
+  it("updateClaimStatus impide aprobar una reclamación que fue rechazada", async () => {
+    fb.getDoc.mockResolvedValue(
+      existingDoc({
+        id: "claim-1",
+        applicantUid: "user-42",
+        serviceId: "svc-bar-1",
+        status: "rejected",
+      }),
+    );
+
+    await expect(
+      updateClaimStatus(fakeDb, "claim-1", "approved", {
+        applicantUid: "user-42",
+        serviceId: "svc-bar-1",
+        reviewerUid: "admin-1",
+      }),
+    ).rejects.toMatchObject({ code: "claim_already_resolved" });
     expect(fb.batch.commit).not.toHaveBeenCalled();
   });
 

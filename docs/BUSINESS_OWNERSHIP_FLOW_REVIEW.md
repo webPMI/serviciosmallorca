@@ -58,6 +58,8 @@ Todas las referencias `archivo:línea` de este documento fueron **verificadas un
 
 - La intención `intent=claim` se conserva en `returnTo` durante la autenticación y reabre la reclamación en la ficha localizada.
 - El formulario y las reglas de Firestore exigen CIF/NIF, método de acreditación y documento HTTPS; la aprobación valida la evidencia antes del batch atómico.
+- Las reclamaciones aprobadas o rechazadas quedan como estados terminales: no se pueden rechazar después de aprobar, aprobar después de rechazar ni enviar una segunda reclamación con el mismo usuario y negocio.
+- La aprobación ya resuelta es idempotente y el rechazo ya resuelto no reescribe el documento.
 - Los fallos de lectura y escritura de claims se registran y propagan. Los paneles y el perfil muestran un estado de error distinto de una cola vacía.
 - El panel de auditoría escapa los datos del solicitante y solo enlaza documentos HTTPS.
 

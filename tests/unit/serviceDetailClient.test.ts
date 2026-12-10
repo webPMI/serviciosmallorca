@@ -56,7 +56,7 @@ function renderServiceDetailDom(): void {
   document.documentElement.lang = "es";
   document.body.innerHTML = `
     <script type="application/json" id="service-static-data">
-      {"labels":{"claimDuplicate":"Duplicado","claimAlreadyClaimed":"Ya reclamado","claimRateLimited":"Límite","claimMissingEvidence":"Falta evidencia","claimSubmissionFailed":"Error","claimInvalidName":"Nombre inválido","claimInvalidEmail":"Email inválido","claimInvalidPhone":"Teléfono inválido","claimInvalidTaxId":"CIF inválido","claimInvalidDocument":"Documento inválido","claimInvalidContact":"Revisa contacto","claimInvalidEvidence":"Revisa evidencia"}}
+      {"labels":{"claimDuplicate":"Duplicado","claimAlreadyClaimed":"Ya reclamado","claimRejected":"Reclamación rechazada","claimRateLimited":"Límite","claimMissingEvidence":"Falta evidencia","claimSubmissionFailed":"Error","claimInvalidName":"Nombre inválido","claimInvalidEmail":"Email inválido","claimInvalidPhone":"Teléfono inválido","claimInvalidTaxId":"CIF inválido","claimInvalidDocument":"Documento inválido","claimInvalidContact":"Revisa contacto","claimInvalidEvidence":"Revisa evidencia"}}
     </script>
     <button type="button" id="open-claim-modal-btn" data-open-modal="claim-modal">Reclamar</button>
     <div id="claim-modal" class="custom-modal-overlay" style="display: none;">
