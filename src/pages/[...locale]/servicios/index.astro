@@ -31,6 +31,14 @@ const translations = await loadTranslations(locale);
 const prefix = getLangPrefix(locale);
 
 const ALL_SERVICES = isFirebaseConfigured && db ? await loadAllServicesWithOverrides(db, SERVICES) : SERVICES;
+const recentServices = ALL_SERVICES.filter((service) => Boolean(service.registeredAt))
+  .filter((service) => service.status !== "permanently_closed")
+  .sort((a, b) => {
+    const timeA = Date.parse(a.registeredAt || "");
+    const timeB = Date.parse(b.registeredAt || "");
+    return (Number.isFinite(timeB) ? timeB : 0) - (Number.isFinite(timeA) ? timeA : 0);
+  })
+  .slice(0, 6);
 
 // Mapa de posiciones activas en el Cuadro de Honor (D1) para sincronizar badges en el directorio
 const honorCatalog = await loadAllHonorSpots(getD1Binding((Astro as any).locals));
@@ -184,6 +192,38 @@ const showFeaturedServices = shouldShowFeaturedServices(
       <h1 class="directory-title">{translations["services.title"]}</h1>
       <p class="directory-subtitle">{translations["services.subtitle"]}</p>
     </header>
+
+    {
+      showFeaturedServices && recentServices.length > 0 && (
+        <section id="recent-services" class="featured-showcase-section fade-in" aria-labelledby="recent-services-title">
+          <div class="section-header-flex">
+            <div>
+              <h2 class="section-title" id="recent-services-title">
+                {translations["services.recentTitle"] || "Últimos servicios registrados"}
+              </h2>
+              <p class="section-subtitle">
+                {translations["services.recentSubtitle"] || "Altas nuevas incorporadas al directorio"}
+              </p>
+            </div>
+            <a href={`${prefix}servicios#services-grid`} class="btn btn-secondary btn-sm">
+              {translations["home.explore"]} →
+            </a>
+          </div>
+          <div class="services-swipe-track">
+            {recentServices.map((service) => (
+              <div class="swipe-card-item">
+                <ServiceCard
+                  service={service}
+                  currentLocale={locale}
+                  getLangPrefix={getLangPrefix}
+                  translations={translations}
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+      )
+    }
 
     <!-- SERVICIOS DESTACADOS: bloque de entrada del directorio. Se oculta en cuanto hay filtros activos. -->
     {
@@ -401,7 +441,6 @@ const showFeaturedServices = shouldShowFeaturedServices(
           <div class="category-pills-wrapper" id="category-pills-wrapper">
             <div class="category-pills-bar" id="category-pills-bar">
               <a href={`${prefix}servicios`} class:list={["pill-link", { active: !selectedCategory }]} data-cat-pill="">
-                <span>🌟</span>
                 <span>{translations["services.allCategories"]}</span>
               </a>
               {activeCategories.map((cat) => (
@@ -410,7 +449,6 @@ const showFeaturedServices = shouldShowFeaturedServices(
                   class:list={["pill-link", { active: selectedCategory === cat.id }]}
                   data-cat-pill={cat.id}
                 >
-                  <span>{cat.icon}</span>
                   <span>{cat.name[locale]}</span>
                 </a>
               ))}
@@ -549,6 +587,7 @@ const showFeaturedServices = shouldShowFeaturedServices(
               data-zone={service.zone}
               data-rating={service.rating || 0}
               data-slug={service.slug}
+              data-registered-at={service.registeredAt || ""}
             >
               <ServiceCard
                 service={service}
@@ -811,7 +850,9 @@ const showFeaturedServices = shouldShowFeaturedServices(
           return (a.getAttribute("data-name") || "").localeCompare(b.getAttribute("data-name") || "");
         }
         if (sortVal === "newest") {
-          return (b.getAttribute("data-slug") || "").localeCompare(a.getAttribute("data-slug") || "");
+          const timeA = Date.parse(a.getAttribute("data-registered-at") || "");
+          const timeB = Date.parse(b.getAttribute("data-registered-at") || "");
+          return (Number.isFinite(timeB) ? timeB : 0) - (Number.isFinite(timeA) ? timeA : 0);
         }
         return parseFloat(b.getAttribute("data-rating") || "0") - parseFloat(a.getAttribute("data-rating") || "0");
       });

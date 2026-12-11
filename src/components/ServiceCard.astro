@@ -68,6 +68,13 @@ const smartCta = getSmartActionCta(
     />
     <div class="media-badges">
       {
+        service.creationSource === "user_submission" && (
+          <span class="badge badge-accent">
+            {translations["services.userSubmittedBadge"] || "Alta propuesta por usuario"}
+          </span>
+        )
+      }
+      {
         honorPosition && (
           <span
             class="badge badge-honor-spot"

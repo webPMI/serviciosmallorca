@@ -199,6 +199,21 @@ service cloud.firestore {
       allow update, delete: if isSignedIn() && getUserRole() == 'admin';
     }
 
+    // Unique pending/approved business submission registry.
+    // The document ID is the canonical slug; client creates are atomic with
+    // service_submissions and cannot create duplicate slugs across accounts.
+    match /business_submission_registry/{slug} {
+      allow create: if isSignedIn()
+        && request.resource.data.applicantUid == request.auth.uid
+        && !exists(/databases/$(database)/documents/business_submission_registry/$(slug))
+        && withinLength(request.resource.data.name, 200);
+      allow read: if isSignedIn() && (
+        resource.data.applicantUid == request.auth.uid ||
+        getUserRole() == 'admin'
+      );
+      allow update, delete: if isSignedIn() && getUserRole() == 'admin';
+    }
+
     // -------------------------------------------------------------------------
     // Service Deletion Requests (Derecho de supresión / baja)
     // -------------------------------------------------------------------------

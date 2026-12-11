@@ -673,6 +673,11 @@ describe("Negocios publicados por clientes (buildServiceItemFromOverride & sincr
       gallery: ["https://cdn.example.com/g1.jpg"],
       fullDescription: { es: "Café artesanal en el corazón de Sóller." },
       servicesProvided: { es: ["Desayunos", "Terraza"] },
+      creationSource: "user_submission",
+      createdByUid: "creator-123",
+      createdByName: "Joan",
+      sourceSubmissionId: "sub-cafe",
+      registeredAt: "2026-12-11T17:00:00.000Z",
       confidenceScore: 85,
       status: "open",
     });
@@ -685,6 +690,10 @@ describe("Negocios publicados por clientes (buildServiceItemFromOverride & sincr
     expect(built?.socialLinks?.instagram).toBe("https://instagram.com/cafetramuntana");
     expect(built?.servicesProvided?.es).toEqual(["Desayunos", "Terraza"]);
     expect(built?.confidenceScore).toBe(85);
+    expect(built?.creationSource).toBe("user_submission");
+    expect(built?.createdByUid).toBe("creator-123");
+    expect(built?.sourceSubmissionId).toBe("sub-cafe");
+    expect(built?.registeredAt).toBe("2026-12-11T17:00:00.000Z");
   });
 
   it("incluye evidencia en una ficha dinámica solo para sellos oficiales válidos", () => {

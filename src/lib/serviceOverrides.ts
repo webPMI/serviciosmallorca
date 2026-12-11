@@ -191,6 +191,16 @@ export interface ServiceOverride {
   isClaimed?: boolean;
   claimedByUid?: string;
   claimedAt?: string;
+  /** Fecha ISO real de aprobación y publicación de la ficha. */
+  registeredAt?: string;
+  /** Origen de la ficha y trazabilidad de la propuesta aprobada. */
+  creationSource?: "user_submission" | "claim" | "editorial";
+  /** UID interno del usuario creador (visible solo en superficies administrativas). */
+  createdByUid?: string;
+  /** Nombre aportado por el usuario creador. */
+  createdByName?: string;
+  /** Solicitud que originó la alta aprobada. */
+  sourceSubmissionId?: string;
   /** NIF/CIF/NIE consignado en la reclamación aprobada (INV-08 · GR-11). */
   businessTaxId?: string;
   /** Método con el que se acreditó la titularidad. Obligatorio para sellar (INV-01). */
@@ -316,6 +326,11 @@ export function mergeServiceWithOverride(staticService: ServiceItem, override: S
     isClaimed: override.isClaimed !== undefined ? override.isClaimed : staticService.isClaimed,
     claimedByUid: override.claimedByUid || staticService.claimedByUid,
     claimedAt: override.claimedAt || staticService.claimedAt,
+    registeredAt: override.registeredAt || staticService.registeredAt,
+    creationSource: override.creationSource || staticService.creationSource,
+    createdByUid: override.createdByUid || staticService.createdByUid,
+    createdByName: override.createdByName || staticService.createdByName,
+    sourceSubmissionId: override.sourceSubmissionId || staticService.sourceSubmissionId,
     fullDescription: staticService.fullDescription
       ? {
           es: override.fullDescription?.es || staticService.fullDescription.es || "",
@@ -362,6 +377,7 @@ export function buildServiceItemFromOverride(slug: string, override: ServiceOver
   const descEs = override.fullDescription?.es || "";
   const shortEs = descEs.length > 160 ? `${descEs.slice(0, 157)}...` : descEs || `${override.name} en Mallorca.`;
   const query = encodeURIComponent(`${override.name} ${override.address || ""} Mallorca`.trim());
+  const createdAudit = override.auditTrail?.find((entry) => entry.action === "created");
 
   return {
     id: slug,
@@ -398,6 +414,11 @@ export function buildServiceItemFromOverride(slug: string, override: ServiceOver
     isClaimed: override.isClaimed ?? true,
     claimedByUid: override.claimedByUid,
     claimedAt: override.claimedAt,
+    registeredAt: override.registeredAt || createdAudit?.timestamp || override.claimedAt,
+    creationSource: override.creationSource,
+    createdByUid: override.createdByUid,
+    createdByName: override.createdByName,
+    sourceSubmissionId: override.sourceSubmissionId,
     verificationMethod: hasVerifiedSeal ? override.verificationMethod : undefined,
     documentUrl: hasVerifiedSeal ? override.documentUrl : undefined,
     image: override.image || "/images/placeholder-mallorca.svg",

@@ -56,6 +56,32 @@ Cualquier usuario registrado o propietario de una empresa en Mallorca puede post
 4. **Aprobación o Rechazo:**
    - Si los datos son verídicos, se aprueba y se indexa en el catálogo oficial.
    - Si faltan datos o es fraudulento, se rechaza con motivo explicativo.
+5. **Trazabilidad de origen:**
+   - La aprobación conserva `creationSource: "user_submission"`, `createdByUid`, `createdByName` y `sourceSubmissionId`.
+   - En la interfaz pública se muestra únicamente la diferencia de origen: “Alta propuesta por usuario”.
+   - Nombre, UID y solicitud solo se presentan en superficies administrativas autenticadas.
+
+6. **Protección contra duplicados y apropiación:**
+   - Las propuestas usan una clave determinista por usuario y nombre comercial normalizado.
+   - Además existe `business_submission_registry/{slug}` como reserva global del negocio durante la propuesta pendiente y tras su aprobación.
+   - La regla de Firestore impide crear dos reservas simultáneas para el mismo slug.
+   - Una misma cuenta no puede crear otra propuesta pendiente, aprobada o rechazada para el mismo negocio.
+   - Antes de enviar, el formulario verifica el catálogo estático, los overrides dinámicos y las propuestas previas del usuario.
+   - Las aprobaciones y rechazos son terminales e idempotentes; una propuesta rechazada no puede reactivarse.
+
+7. **Fecha de alta visible:**
+   - Cada aprobación guarda `registeredAt` con el instante ISO real de publicación.
+   - El directorio muestra una sección limitada de los últimos servicios registrados.
+   - El selector “Más reciente” usa `registeredAt`, nunca el slug ni una fecha simulada.
+
+### Recuperación de cuenta y titularidad perdida
+
+- Si el titular pierde acceso a su cuenta:
+  1. Primero debe restablecer la contraseña mediante `/[locale]/forgot-password`.
+  2. Si el correo ya no es accesible, debe solicitar asistencia e identificar el negocio, el CIF/NIF y aportar un canal corporativo verificable.
+  3. El equipo administrativo debe validar la evidencia antes de transferir `ownerUid`, `claimedByUid` o el array `managedServices`.
+- La ausencia de acceso no permite reclamar automáticamente el negocio ni borrar al titular anterior.
+- Una transferencia solo puede realizarse mediante una revisión administrativa documentada y deja rastro en `auditTrail`.
 
 ---
 

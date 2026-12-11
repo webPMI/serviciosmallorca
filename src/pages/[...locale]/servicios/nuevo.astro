@@ -393,8 +393,10 @@ https://ejemplo.com/terraza.jpg"></textarea>
 
 <script>
   import { auth, db } from "../../../lib/firebase";
-  import { createServiceSubmission } from "../../../lib/serviceActions";
-  import { validateSubmissionForm } from "../../../lib/ownershipValidation";
+  import { createServiceSubmission, getUserSubmissions } from "../../../lib/serviceActions";
+  import { slugify, validateSubmissionForm } from "../../../lib/ownershipValidation";
+  import { getServiceById } from "../../../data/services";
+  import { getServiceOverride } from "../../../lib/serviceOverrides";
   import { checkRateLimit } from "../../../lib/managerSecurityEngine";
   import { uploadBusinessImage } from "../../../lib/mediaUpload";
 
@@ -546,7 +548,35 @@ https://ejemplo.com/terraza.jpg"></textarea>
         if (instagram && /^https:\/\/.+/i.test(instagram)) socialLinks.instagram = instagram;
         if (facebook && /^https:\/\/.+/i.test(facebook)) socialLinks.facebook = facebook;
 
-        const subId = `sub-${Date.now()}-${user.uid.slice(0, 6)}`;
+        const canonicalSlug = slugify(validation.sanitized.name);
+        if (!canonicalSlug) throw new Error("No se pudo generar una identificación segura del negocio.");
+
+        const staticExisting = getServiceById(canonicalSlug);
+        if (staticExisting) {
+          throw new Error("Este negocio ya existe en el catálogo. Puedes reclamar su ficha desde su página.");
+        }
+
+        const dynamicExisting = await getServiceOverride(db, canonicalSlug);
+        if (dynamicExisting?.name) {
+          throw new Error("Este negocio ya fue publicado o reclamado. No es necesario enviar otra propuesta.");
+        }
+
+        const userSubmissions = await getUserSubmissions(db, user.uid);
+        const priorSubmission = userSubmissions.find((submission) => {
+          const priorSlug = slugify(submission.name || "");
+          return priorSlug === canonicalSlug;
+        });
+        if (priorSubmission) {
+          throw new Error(
+            priorSubmission.status === "approved"
+              ? "Este negocio ya fue aprobado y publicado."
+              : priorSubmission.status === "rejected"
+                ? "Ya existe una propuesta rechazada para este negocio."
+                : "Ya tienes una propuesta pendiente para este negocio.",
+          );
+        }
+
+        const subId = `sub-${user.uid}-${canonicalSlug}`;
         await createServiceSubmission(db, {
           id: subId,
           applicantUid: user.uid,

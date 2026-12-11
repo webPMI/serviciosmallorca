@@ -13,7 +13,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const fb = vi.hoisted(() => {
-  const batch = { update: vi.fn(), set: vi.fn(), commit: vi.fn().mockResolvedValue(undefined) };
+  const batch = { update: vi.fn(), set: vi.fn(), delete: vi.fn(), commit: vi.fn().mockResolvedValue(undefined) };
   return {
     setDoc: vi.fn(),
     updateDoc: vi.fn(),
@@ -119,6 +119,7 @@ beforeEach(() => {
   fb.getDoc.mockResolvedValue(missingDoc());
   fb.batch.update.mockReset();
   fb.batch.set.mockReset();
+  fb.batch.delete.mockReset();
   fb.batch.commit.mockReset();
   fb.batch.commit.mockResolvedValue(undefined);
   overrides.getServiceOverrideFresh.mockReset();
@@ -502,9 +503,44 @@ describe("ServiceActions · Submissions (alta de negocio)", () => {
 
   it("createServiceSubmission persiste como 'pending'", async () => {
     await createServiceSubmission(fakeDb, submissionFixture);
-    const [ref, payload] = fb.setDoc.mock.calls[0];
-    expect(ref).toMatchObject({ kind: "doc", name: "service_submissions", id: "sub-1" });
+    const submissionSetCall = fb.batch.set.mock.calls.find(([ref]) => ref.name === "service_submissions");
+    expect(submissionSetCall).toBeDefined();
+    const [ref, payload] = submissionSetCall!;
+    expect(ref).toMatchObject({
+      kind: "doc",
+      name: "service_submissions",
+      id: "sub-user-2-ca-n-pages-bar",
+    });
     expect(payload.status).toBe("pending");
+    expect(payload.duplicateKey).toBe("sub-user-2-ca-n-pages-bar");
+  });
+
+  it("createServiceSubmission bloquea una propuesta duplicada por usuario y nombre", async () => {
+    fb.getDoc.mockResolvedValueOnce(
+      existingDoc({ id: "sub-user-2-ca-n-pages-bar", status: "pending", name: "Ca'n Pages Bar" }),
+    );
+
+    await expect(createServiceSubmission(fakeDb, submissionFixture)).rejects.toMatchObject({
+      code: "duplicate_submission",
+      metadata: { status: "pending" },
+    });
+    expect(fb.batch.commit).not.toHaveBeenCalled();
+  });
+
+  it("createServiceSubmission bloquea el mismo slug reservado por otro usuario", async () => {
+    fb.getDoc.mockResolvedValueOnce(missingDoc()).mockResolvedValueOnce(
+      existingDoc({
+        slug: "ca-n-pages-bar",
+        applicantUid: "otro-usuario",
+        status: "pending",
+      }),
+    );
+
+    await expect(createServiceSubmission(fakeDb, submissionFixture)).rejects.toMatchObject({
+      code: "duplicate_submission",
+      metadata: { applicantUid: "otro-usuario", status: "pending" },
+    });
+    expect(fb.batch.commit).not.toHaveBeenCalled();
   });
 
   it("createServiceSubmission bloquea si se supera el rate limit (P2-6 / rate_limited)", async () => {
@@ -542,12 +578,13 @@ describe("ServiceActions · Submissions (alta de negocio)", () => {
   it("updateSubmissionStatus con 'rejected' actualiza el documento de solicitud", async () => {
     fb.getDoc.mockResolvedValueOnce(existingDoc({ ...submissionFixture, id: "sub-7" }));
     await updateSubmissionStatus(fakeDb, "sub-7", "rejected");
-    expect(fb.updateDoc.mock.calls[0][0]).toMatchObject({
+    expect(fb.batch.update.mock.calls[0][0]).toMatchObject({
       kind: "doc",
       name: "service_submissions",
       id: "sub-7",
     });
-    expect(fb.updateDoc.mock.calls[0][1].status).toBe("rejected");
+    expect(fb.batch.update.mock.calls[0][1].status).toBe("rejected");
+    expect(fb.batch.delete).toHaveBeenCalled();
   });
 
   it("updateSubmissionStatus con 'approved' ejecuta writeBatch atómico creando override y asignando rol manager", async () => {
@@ -577,6 +614,11 @@ describe("ServiceActions · Submissions (alta de negocio)", () => {
         ownerUid: "user-creator",
         isClaimed: true,
         claimedByUid: "user-creator",
+        creationSource: "user_submission",
+        createdByUid: "user-creator",
+        createdByName: "Joan",
+        sourceSubmissionId: "sub-8",
+        registeredAt: expect.any(String),
         status: "open",
       }),
       { merge: true },
@@ -730,6 +772,39 @@ describe("ServiceActions · Reports (reportes de datos)", () => {
 });
 
 describe("ServiceActions · Submissions (motivo de rechazo y preservación de rol)", () => {
+  it("updateSubmissionStatus es idempotente si la propuesta ya fue aprobada", async () => {
+    fb.getDoc.mockResolvedValueOnce(
+      existingDoc({
+        id: "sub-approved",
+        name: "Myorca Properties",
+        status: "approved",
+        approvedSlug: "myorca-properties",
+        applicantUid: "user-1",
+      }),
+    );
+
+    await expect(updateSubmissionStatus(fakeDb, "sub-approved", "approved", "admin-1")).resolves.toEqual({
+      slug: "myorca-properties",
+    });
+    expect(fb.batch.commit).not.toHaveBeenCalled();
+  });
+
+  it("updateSubmissionStatus impide aprobar una propuesta ya rechazada", async () => {
+    fb.getDoc.mockResolvedValueOnce(
+      existingDoc({
+        id: "sub-rejected",
+        name: "Negocio cerrado",
+        status: "rejected",
+        applicantUid: "user-2",
+      }),
+    );
+
+    await expect(updateSubmissionStatus(fakeDb, "sub-rejected", "approved", "admin-1")).rejects.toMatchObject({
+      code: "submission_already_resolved",
+    });
+    expect(fb.batch.commit).not.toHaveBeenCalled();
+  });
+
   it("updateSubmissionStatus('rejected') guarda decisionNotes, reviewedBy y reviewedAt", async () => {
     fb.getDoc.mockResolvedValueOnce({
       exists: () => true,
@@ -738,8 +813,8 @@ describe("ServiceActions · Submissions (motivo de rechazo y preservación de ro
 
     await updateSubmissionStatus(fakeDb, "sub-rej", "rejected", "admin-1", "Falta dirección verificable");
 
-    expect(fb.updateDoc).toHaveBeenCalledTimes(1);
-    const [ref, payload] = fb.updateDoc.mock.calls[0];
+    expect(fb.batch.update).toHaveBeenCalledTimes(1);
+    const [ref, payload] = fb.batch.update.mock.calls[0];
     expect(ref).toMatchObject({ kind: "doc", name: "service_submissions", id: "sub-rej" });
     expect(payload.status).toBe("rejected");
     expect(payload.reviewedBy).toBe("admin-1");
@@ -765,7 +840,7 @@ describe("ServiceActions · Submissions (motivo de rechazo y preservación de ro
         data: () => ({ role: "admin" }),
       });
 
-    const batch = { set: vi.fn(), update: vi.fn(), commit: vi.fn().mockResolvedValue(undefined) };
+    const batch = { set: vi.fn(), update: vi.fn(), delete: vi.fn(), commit: vi.fn().mockResolvedValue(undefined) };
     fb.writeBatch.mockReturnValueOnce(batch);
 
     await updateSubmissionStatus(fakeDb, "sub-adm", "approved", "admin-reviewer");

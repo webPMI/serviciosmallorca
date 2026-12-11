@@ -384,6 +384,11 @@ export interface ServiceItem {
   isClaimed?: boolean; // True si el negocio ha sido formalmente reclamado y cedido a su titular
   claimedByUid?: string; // UID del titular verificado que ostenta el mando
   claimedAt?: string; // Fecha ISO de cesión oficial de la ficha
+  registeredAt?: string; // Fecha ISO real de aprobación y publicación
+  creationSource?: "user_submission" | "claim" | "editorial";
+  createdByUid?: string;
+  createdByName?: string;
+  sourceSubmissionId?: string;
   verificationMethod?: "official_document" | "corporate_email" | "phone_sms_otp" | "manual_notarial";
   documentUrl?: string;
   communityBoostTotal?: number; // Total acumulado en euros (€) aportado por la comunidad

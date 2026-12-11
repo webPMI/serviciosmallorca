@@ -23,8 +23,10 @@ export type RequestStatus = "pending" | "approved" | "rejected" | "processed";
 /** Códigos de error de negocio del flujo de solicitudes (nunca mensajes ambiguos). */
 export type ServiceRequestErrorCode =
   | "duplicate_claim"
+  | "duplicate_submission"
   | "already_claimed"
   | "claim_already_resolved"
+  | "submission_already_resolved"
   | "missing_business"
   | "claim_not_found"
   | "ownership_conflict"
@@ -128,6 +130,11 @@ export interface ServiceSubmission {
   decisionNotes?: string;
   createdAt: any;
   updatedAt?: any;
+  approvedSlug?: string;
+  /** Clave canónica para deduplicar una propuesta por usuario y nombre. */
+  duplicateKey?: string;
+  /** Nombre normalizado (sin acentos ni símbolos) usado para auditoría. */
+  normalizedName?: string;
 }
 
 export interface ServiceDeletionRequest {
@@ -531,15 +538,78 @@ export async function createServiceSubmission(
     );
   }
 
-  const subRef = doc(db, "service_submissions", submission.id);
-  await setDoc(
-    subRef,
-    stripUndefined({
-      ...submission,
-      status: "pending",
-      createdAt: serverTimestamp(),
-    }),
-  );
+  const canonicalSlug = slugify(submission.name);
+  const duplicateKey = canonicalSlug ? `sub-${submission.applicantUid}-${canonicalSlug}` : submission.id;
+  const subRef = doc(db, "service_submissions", duplicateKey);
+  const existing = await getDoc(subRef);
+
+  if (existing.exists()) {
+    const current = existing.data() as Partial<ServiceSubmission>;
+    throw new ServiceRequestError(
+      "duplicate_submission",
+      current.status === "approved"
+        ? "Este negocio ya fue aprobado y publicado. No necesitas enviar otra propuesta."
+        : current.status === "rejected"
+          ? "Una propuesta anterior para este negocio fue rechazada y esta solicitud está cerrada."
+          : "Ya existe una propuesta pendiente para este negocio con tu cuenta.",
+      { duplicateKey, status: current.status || "pending" },
+    );
+  }
+
+  const registryRef = doc(db, "business_submission_registry", canonicalSlug);
+  const existingRegistry = await getDoc(registryRef);
+  if (existingRegistry.exists()) {
+    const registry = existingRegistry.data() as {
+      status?: RequestStatus;
+      applicantUid?: string;
+    };
+    throw new ServiceRequestError(
+      "duplicate_submission",
+      registry.status === "approved"
+        ? "Este negocio ya fue aprobado y publicado por otra cuenta."
+        : "Otra cuenta ya tiene una propuesta pendiente para este negocio.",
+      {
+        duplicateKey,
+        status: registry.status || "pending",
+        applicantUid: registry.applicantUid,
+      },
+    );
+  }
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(
+      subRef,
+      stripUndefined({
+        ...submission,
+        id: duplicateKey,
+        duplicateKey,
+        normalizedName: canonicalSlug,
+        status: "pending",
+        createdAt: serverTimestamp(),
+      }),
+    );
+    batch.set(
+      registryRef,
+      {
+        slug: canonicalSlug,
+        name: submission.name,
+        applicantUid: submission.applicantUid,
+        submissionId: duplicateKey,
+        status: "pending",
+        createdAt: serverTimestamp(),
+      },
+      { merge: false },
+    );
+    await batch.commit();
+  } catch (error) {
+    reportClientFailure("createServiceSubmission/write", error, {
+      level: "SECURITY",
+      category: "DATABASE",
+      resource: duplicateKey,
+    });
+    throw error;
+  }
 }
 
 export async function getUserSubmissions(db: Firestore, uid: string): Promise<ServiceSubmission[]> {
@@ -584,14 +654,31 @@ export async function updateSubmissionStatus(
   const submission = snap.data() as ServiceSubmission;
   const cleanNotes = notes?.trim() || undefined;
 
+  if (submission.status === "approved") {
+    return { slug: submission.approvedSlug || slugify(submission.name) };
+  }
+  if (submission.status === "rejected") {
+    if (status === "approved") {
+      throw new ServiceRequestError(
+        "submission_already_resolved",
+        "Una propuesta rechazada no puede aprobarse ni volver a publicarse.",
+        { submissionId, status: submission.status },
+      );
+    }
+    return;
+  }
+
   if (status !== "approved") {
-    await updateDoc(subRef, {
+    const batch = writeBatch(db);
+    batch.update(subRef, {
       status,
       updatedAt: serverTimestamp(),
       reviewedAt: new Date().toISOString(),
       ...(reviewerUid ? { reviewedBy: reviewerUid } : {}),
       ...(cleanNotes ? { decisionNotes: cleanNotes } : {}),
     });
+    batch.delete(doc(db, "business_submission_registry", slugify(submission.name)));
+    await batch.commit();
     return;
   }
 
@@ -611,6 +698,21 @@ export async function updateSubmissionStatus(
     reviewedAt: nowIso,
     updatedAt: serverTimestamp(),
   });
+  batch.set(
+    doc(db, "business_submission_registry", slug),
+    {
+      slug,
+      name: submission.name,
+      applicantUid: submission.applicantUid,
+      submissionId: submissionId,
+      status: "approved",
+      approvedSlug: slug,
+      reviewedBy: reviewerUid || null,
+      reviewedAt: nowIso,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
 
   // 2. Crear override base para que el titular comience a gestionar su ficha y sea visible en /servicios/[slug] (INV-02)
   batch.set(
@@ -620,6 +722,7 @@ export async function updateSubmissionStatus(
       isClaimed: true,
       claimedByUid: submission.applicantUid,
       claimedAt: nowIso,
+      registeredAt: nowIso,
       ...(submission.name ? { name: submission.name } : {}),
       ...(submission.category ? { category: submission.category } : {}),
       ...(submission.zone ? { zone: submission.zone } : {}),
@@ -633,6 +736,10 @@ export async function updateSubmissionStatus(
       ...(submission.image ? { image: submission.image } : {}),
       ...(submission.gallery && submission.gallery.length > 0 ? { gallery: submission.gallery } : {}),
       ...(submission.socialLinks ? { socialLinks: stripUndefined(submission.socialLinks) } : {}),
+      creationSource: "user_submission",
+      createdByUid: submission.applicantUid,
+      createdByName: submission.applicantName,
+      sourceSubmissionId: submissionId,
       ...(submission.servicesProvided && submission.servicesProvided.length > 0
         ? { servicesProvided: { es: submission.servicesProvided } }
         : {}),

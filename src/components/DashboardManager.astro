@@ -655,6 +655,15 @@ https://ejemplo.com/foto2.jpg"></textarea>
           <div class="managed-service-card" data-slug="${s.slug}">
             <div class="service-info-col">
               <h4>${s.name}</h4>
+              ${
+                s.creationSource === "user_submission"
+                  ? `<div class="submission-origin-badge" style="margin-bottom: 0.35rem;">
+                      <span class="badge badge-accent">Alta propuesta por usuario</span>
+                      ${s.createdByName ? `<span class="text-muted" style="font-size: 0.78rem;"> · ${escapeHtml(s.createdByName)}</span>` : ""}
+                      ${s.createdByUid ? `<code style="font-size: 0.72rem;"> · ${escapeHtml(s.createdByUid)}</code>` : ""}
+                    </div>`
+                  : ""
+              }
               <div class="service-meta-row">
                 <span>📍 ${s.address}</span>
                 <span>📞 ${s.phone || "Sin teléfono"}</span>

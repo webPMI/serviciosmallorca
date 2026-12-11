@@ -14,7 +14,7 @@ interface Props {
 const { translations } = Astro.props;
 const currentLocale = getLocaleFromUrl(Astro.url);
 const langPrefix = getLangPrefix(currentLocale);
-const servicesBaseUrl = `${langPrefix === "/" ? "" : langPrefix}/servicios`;
+const servicesBaseUrl = `${langPrefix.replace(/\/$/, "")}/servicios`;
 
 // Etiquetas i18n que el script cliente necesita para la verificación oficial (Overlay · GR-04).
 const adminOverlayLabels = {
@@ -348,6 +348,8 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
                       type="button"
                       class="btn btn-xs btn-success one-click-verify-btn"
                       data-service-slug={s.slug}
+                      data-service-name={s.name}
+                      data-default-doc={s.documentUrl || s.website || ""}
                     >
                       ⚡ Validar (95%)
                     </button>
@@ -778,6 +780,8 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
                     type="button"
                     class={`btn btn-xs catalog-toggle-verify-btn ${s.verified ? "btn-secondary" : "btn-success"}`}
                     data-service-slug={s.slug}
+                    data-service-name={s.name}
+                    data-default-doc={s.documentUrl || s.website || ""}
                     data-is-verified={s.verified ? "true" : "false"}
                   >
                     {s.verified ? "✓ Revocar Verificación" : "⚡ Verificar Oficial"}
@@ -817,6 +821,117 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
     </article>
   </div>
 </div>
+
+<!-- MODAL: VERIFICACIÓN OFICIAL DE NEGOCIO -->
+<div
+  id="admin-verify-modal"
+  class="admin-verify-overlay"
+  style="display: none;"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="admin-verify-title"
+>
+  <div class="admin-verify-card card card-glass">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem;">
+      <div>
+        <h3 id="admin-verify-title" style="margin: 0; font-size: 1.15rem;">✅ Validar y Sellar Negocio (95%)</h3>
+        <p id="admin-verify-business-label" class="text-muted" style="margin: 0.25rem 0 0; font-size: 0.85rem;"></p>
+      </div>
+      <button type="button" id="admin-verify-close-x" class="btn btn-secondary btn-xs" aria-label="Cerrar">✕</button>
+    </div>
+
+    <div
+      id="admin-verify-error"
+      class="alert-error"
+      style="display: none; margin-top: 0.75rem; padding: 0.6rem 0.8rem; border-radius: 8px; background: rgba(239,68,68,0.12); color: #ef4444; font-size: 0.84rem; font-weight: 600;"
+    >
+    </div>
+
+    <form id="admin-verify-form" style="display: flex; flex-direction: column; gap: 0.85rem; margin-top: 1rem;">
+      <div>
+        <label
+          for="admin-verify-method"
+          style="display: block; font-size: 0.82rem; font-weight: 700; margin-bottom: 0.3rem;"
+        >
+          Método de acreditación
+        </label>
+        <select id="admin-verify-method" class="input-field" style="width: 100%;">
+          <option value="manual_notarial">🌐 Verificación editorial / Web oficial</option>
+          <option value="official_document">📄 Documento acreditativo oficial (IAE / 036 / Registro)</option>
+          <option value="corporate_email">📧 Correo corporativo verificado</option>
+        </select>
+      </div>
+
+      <div>
+        <label
+          for="admin-verify-url"
+          style="display: block; font-size: 0.82rem; font-weight: 700; margin-bottom: 0.3rem;"
+        >
+          Enlace HTTPS de respaldo (web oficial verificada o documento)
+        </label>
+        <input
+          type="url"
+          id="admin-verify-url"
+          class="input-field"
+          style="width: 100%;"
+          required
+          placeholder="https://ejemplo.com"
+        />
+        <p class="text-muted" style="font-size: 0.75rem; margin: 0.25rem 0 0;">
+          Se pre-rellena automáticamente con la web oficial del negocio si está disponible. Debe empezar por <code
+            >https://</code
+          >.
+        </p>
+      </div>
+
+      <div>
+        <label
+          for="admin-verify-notes"
+          style="display: block; font-size: 0.82rem; font-weight: 700; margin-bottom: 0.3rem;"
+        >
+          Nota de auditoría (opcional)
+        </label>
+        <input
+          type="text"
+          id="admin-verify-notes"
+          class="input-field"
+          style="width: 100%;"
+          value="Verificación manual desde el Centro de Calidad"
+        />
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 0.35rem;">
+        <button type="button" id="admin-verify-cancel-btn" class="btn btn-secondary btn-sm">Cancelar</button>
+        <button type="submit" id="admin-verify-confirm-btn" class="btn btn-primary btn-sm">
+          ✓ Confirmar Validación (95%)
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<style>
+  .admin-verify-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(15, 23, 42, 0.72);
+    backdrop-filter: blur(5px);
+  }
+  .admin-verify-card {
+    width: 100%;
+    max-width: 500px;
+    padding: 1.4rem 1.6rem;
+    border-radius: var(--border-radius-lg, 14px);
+    background: var(--color-surface, #ffffff);
+    border: 1px solid var(--color-surface-border, rgba(148, 163, 184, 0.25));
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  }
+</style>
 
 <style>
   .admin-dashboard-container {
@@ -1557,18 +1672,102 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
    * INV-01/GR-13: el sello oficial exige sesión de administrador y un documento
    * acreditativo real. Sin ambos no se emite verificación (GR-11 Zero Fake Data).
    */
-  function requireVerificationEvidence(): { uid: string; documentUrl: string } | null {
+  interface VerificationEvidenceInput {
+    slug: string;
+    name?: string;
+    defaultUrl?: string;
+  }
+
+  interface VerificationEvidenceResult {
+    uid: string;
+    documentUrl: string;
+    verificationMethod: "manual_notarial" | "official_document" | "corporate_email";
+    notes: string;
+  }
+
+  function requestVerificationEvidence(input: VerificationEvidenceInput): Promise<VerificationEvidenceResult | null> {
     const currentUser = authStore.getState().user;
     if (!currentUser?.uid) {
       alert(readAdminOverlayLabels().verifyLoginRequired);
-      return null;
+      return Promise.resolve(null);
     }
-    const documentUrl = window.prompt(readAdminOverlayLabels().verifyDocumentPrompt, "https://") || "";
-    if (!/^https:\/\/.+/i.test(documentUrl)) {
-      alert(readAdminOverlayLabels().verifyDocumentRequired);
-      return null;
+
+    const modal = document.getElementById("admin-verify-modal");
+    const form = document.getElementById("admin-verify-form") as HTMLFormElement | null;
+    const urlInput = document.getElementById("admin-verify-url") as HTMLInputElement | null;
+    const methodSelect = document.getElementById("admin-verify-method") as HTMLSelectElement | null;
+    const notesInput = document.getElementById("admin-verify-notes") as HTMLInputElement | null;
+    const bizLabel = document.getElementById("admin-verify-business-label");
+    const errBox = document.getElementById("admin-verify-error");
+    const closeBtn = document.getElementById("admin-verify-close-x");
+    const cancelBtn = document.getElementById("admin-verify-cancel-btn");
+
+    if (!modal || !form || !urlInput || !methodSelect || !notesInput) {
+      return Promise.resolve(null);
     }
-    return { uid: currentUser.uid, documentUrl };
+
+    if (bizLabel) {
+      bizLabel.textContent = input.name ? `${input.name} (${input.slug})` : input.slug;
+    }
+    if (errBox) {
+      errBox.style.display = "none";
+      errBox.textContent = "";
+    }
+    urlInput.value = input.defaultUrl && /^https:\/\/.+/i.test(input.defaultUrl) ? input.defaultUrl : "https://";
+    notesInput.value = "Verificación manual desde el Centro de Calidad";
+    modal.style.display = "flex";
+    urlInput.focus();
+
+    return new Promise((resolve) => {
+      const cleanup = () => {
+        modal.style.display = "none";
+        form.removeEventListener("submit", onSubmit);
+        closeBtn?.removeEventListener("click", onCancel);
+        cancelBtn?.removeEventListener("click", onCancel);
+        modal.removeEventListener("click", onBackdrop);
+        document.removeEventListener("keydown", onEsc);
+      };
+
+      const onCancel = () => {
+        cleanup();
+        resolve(null);
+      };
+
+      const onBackdrop = (e: MouseEvent) => {
+        if (e.target === modal) onCancel();
+      };
+
+      const onEsc = (e: KeyboardEvent) => {
+        if (e.key === "Escape") onCancel();
+      };
+
+      const onSubmit = (e: Event) => {
+        e.preventDefault();
+        const rawUrl = urlInput.value.trim();
+        if (!/^https:\/\/.+/i.test(rawUrl)) {
+          if (errBox) {
+            errBox.textContent = readAdminOverlayLabels().verifyDocumentRequired;
+            errBox.style.display = "block";
+          }
+          return;
+        }
+        const method = (methodSelect.value as VerificationEvidenceResult["verificationMethod"]) || "manual_notarial";
+        const notes = notesInput.value.trim() || "Verificación manual desde el Centro de Calidad";
+        cleanup();
+        resolve({
+          uid: currentUser.uid,
+          documentUrl: rawUrl,
+          verificationMethod: method,
+          notes,
+        });
+      };
+
+      form.addEventListener("submit", onSubmit);
+      closeBtn?.addEventListener("click", onCancel);
+      cancelBtn?.addEventListener("click", onCancel);
+      modal.addEventListener("click", onBackdrop);
+      document.addEventListener("keydown", onEsc);
+    });
   }
 
   // Tab switching logic + Lazy Tab Initialization
@@ -2147,6 +2346,10 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
                 <span class="submission-meta-val">${escapeHtml(s.applicantName || "Sin nombre")}</span>
               </div>
               <div class="submission-meta-item">
+                <span class="submission-meta-label">🆔 Usuario creador</span>
+                <span class="submission-meta-val"><code>${escapeHtml(s.applicantUid || "Sin UID")}</code></span>
+              </div>
+              <div class="submission-meta-item">
                 <span class="submission-meta-label">📧 Email</span>
                 <span class="submission-meta-val">${s.applicantEmail ? `<a href="mailto:${escapeHtml(s.applicantEmail)}">${escapeHtml(s.applicantEmail)}</a>` : "—"}</span>
               </div>
@@ -2539,8 +2742,10 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
       btn.addEventListener("click", async () => {
         const slug = btn.getAttribute("data-service-slug");
         if (!slug) return;
+        const name = btn.getAttribute("data-service-name") || slug;
+        const defaultUrl = btn.getAttribute("data-default-doc") || "";
         // INV-01/GR-13: sesión de admin + documento acreditativo obligatorios
-        const evidence = requireVerificationEvidence();
+        const evidence = await requestVerificationEvidence({ slug, name, defaultUrl });
         if (!evidence) return;
         const adminUid = evidence.uid;
 
@@ -2554,9 +2759,9 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
             verified: true,
             verificationStatus: "verified_official",
             trustLevel: "level_3_official",
-            verificationMethod: "manual_notarial",
+            verificationMethod: evidence.verificationMethod,
             documentUrl: evidence.documentUrl,
-            notes: "Verificación manual desde el Centro de Calidad",
+            notes: evidence.notes,
           });
 
           btn.innerHTML = "✓ Validado (95%)";
@@ -2637,12 +2842,18 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
         const newVerifiedState = !isCurrentlyVerified;
 
         // Revocar no requiere evidencia; volver a sellar sí (INV-01).
-        // Se valida ANTES de deshabilitar el botón para no dejarlo bloqueado si se cancela el prompt.
+        // Se valida ANTES de deshabilitar el botón para no dejarlo bloqueado si se cancela el modal.
         let revokeDocumentUrl: string | undefined;
+        let verifyMethod: "manual_notarial" | "official_document" | "corporate_email" = "manual_notarial";
+        let verifyNotes = "Sello emitido desde el catálogo con documento acreditativo";
         if (newVerifiedState) {
-          const evidence = requireVerificationEvidence();
+          const name = btn.getAttribute("data-service-name") || slug;
+          const defaultUrl = btn.getAttribute("data-default-doc") || "";
+          const evidence = await requestVerificationEvidence({ slug, name, defaultUrl });
           if (!evidence) return;
           revokeDocumentUrl = evidence.documentUrl;
+          verifyMethod = evidence.verificationMethod;
+          verifyNotes = evidence.notes;
         }
 
         btn.setAttribute("disabled", "true");
@@ -2655,9 +2866,9 @@ const platformCommitLabel = PLATFORM_COMMIT_SHA !== "dev" ? `#${PLATFORM_COMMIT_
             trustLevel: newVerifiedState ? "level_3_official" : "level_1_discovery",
             ...(newVerifiedState
               ? {
-                  verificationMethod: "manual_notarial" as const,
+                  verificationMethod: verifyMethod,
                   documentUrl: revokeDocumentUrl,
-                  notes: "Sello emitido desde el catálogo con documento acreditativo",
+                  notes: verifyNotes,
                 }
               : { notes: "Verificación revocada por el administrador" }),
           });
